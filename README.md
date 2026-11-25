@@ -47,7 +47,7 @@ A symbol listed after `--start` begins at its Binance listing date in `config/as
 
 **FX** (`--market fx`), from Dukascopy hourly tick files. Majors: EURUSD, GBPUSD, USDJPY, AUDUSD, NZDUSD, USDCAD, USDCHF. `volume` / `n_trades` are the tick count. There is no traded notional and no aggressor side.
 
-FX status (2026-11-25): the FX path is tested by unit tests, including planted clock and price-scale errors against the ECB check, and end to end on a synthetic week. It has not yet run on real Dukascopy ticks: Dukascopy throttles the machine it was built on (HTTP 503). A real FX build checks itself: `validate` compares every pair's 1m mid with the ECB reference rate and fails on a clock or price-scale error.
+FX status (2026-11-25): the FX path is tested by unit tests, including planted clock and price-scale errors against the ECB check, and end to end on a synthetic week. It has not yet run on real Dukascopy ticks: Dukascopy throttles the machine it was built on (HTTP 503). A real FX build checks itself: `validate` compares every pair's 1m mid with the ECB reference rate and fails on a clock or price-scale error. It did on its first real run: the earlier FX system's 2020 tick store turned out to be HistData.com ticks whose timestamps run an hour late during European summer time (on every summer day the 1m mid matched the ECB rate one hour after the fixing), so `mlsys import-fx` imports only Dukascopy downloads and FX 2020 still waits for Dukascopy data.
 
 ### How each view is processed
 

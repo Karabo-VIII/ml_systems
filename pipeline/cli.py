@@ -132,7 +132,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     imp = sub.add_parser(
         "import-fx",
-        help="import Dukascopy FX ticks from a local store of daily files into FX bronze, with provenance",
+        help="import Dukascopy FX ticks from a local store of daily files into FX bronze, with provenance "
+             "(days that are not Dukascopy downloads are refused)",
     )
     imp.add_argument("--from", dest="source", required=True, type=Path,
                      help="store holding <PAIR>/ticks/<pair>_ticks_<YYYY-MM-DD>.parquet")

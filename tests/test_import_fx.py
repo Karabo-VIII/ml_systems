@@ -33,11 +33,14 @@ def _ticks(day: date, hour: int, n: int, seed: int, base: int, div: float):
     return _day_ms(day) + hour * HOUR + ms, bid_i / div, ask_i / div
 
 
-def _store_day(store, pair: str, day: date, ts, bid, ask) -> None:
+def _store_day(store, pair: str, day: date, ts, bid, ask, *, histdata: bool = False) -> None:
+    """A day file as the earlier system wrote it: a Dukascopy download carries the feed's
+    volumes; its HistData.com import left them null."""
     path = store_day_path(store, pair, day)
     path.parent.mkdir(parents=True, exist_ok=True)
     n = len(ts)
-    pl.DataFrame({"timestamp": ts, "bid": bid, "ask": ask, "bid_volume": [None] * n, "ask_volume": [None] * n},
+    vol = [None] * n if histdata else [1.5] * n
+    pl.DataFrame({"timestamp": ts, "bid": bid, "ask": ask, "bid_volume": vol, "ask_volume": vol},
                  schema={"timestamp": pl.Int64, "bid": pl.Float64, "ask": pl.Float64,
                          "bid_volume": pl.Float64, "ask_volume": pl.Float64}).write_parquet(path)
 
@@ -105,6 +108,17 @@ def test_a_day_file_that_is_not_a_clean_record_of_its_day_is_rejected(tmp_path, 
     counts = import_fx_ticks(root, store, "EURUSD", THU, THU)
     assert counts["rejected_days"] == 1 and counts["hours_left"] == 24 and counts["hours_ticks"] == 0
     assert reason in json.loads(import_manifest_path(root, "EURUSD").read_text())["days"]["2020-03-12"]["rejected"]
+
+
+def test_a_histdata_day_is_refused_and_left_for_the_fetch_stage(tmp_path):
+    """2020: the store's HistData.com days ran an hour late in European summer time."""
+    store, root = tmp_path / "store", tmp_path / "root"
+    _store_day(store, "EURUSD", THU, *_ticks(THU, 10, 20, 7, 112000, 100000.0), histdata=True)
+    counts = import_fx_ticks(root, store, "EURUSD", THU, THU)
+    assert counts["rejected_days"] == 1 and counts["hours_left"] == 24 and counts["hours_ticks"] == 0
+    day = json.loads(import_manifest_path(root, "EURUSD").read_text())["days"]["2020-03-12"]
+    assert day["source"] == "histdata" and "HistData" in day["rejected"]
+    assert not fx_hour_path(root, "EURUSD", THU, 10).exists()
 
 
 def test_the_import_fx_command_reports_hours_left_for_the_fetch_stage(tmp_path, capsys):
