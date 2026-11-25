@@ -168,3 +168,37 @@ def test_a_layered_spec_never_reads_ahead_and_survives_a_short_history():
 
         assert sp.reading(s, "T", upto) == full[t]                                  # later bars removed
         assert sp.reading(s, "T", lambda i, c: upto(i, c, 350)) == full[t]          # only the last 350 bars kept
+
+
+def test_an_open_gate_only_waits_and_an_in_period_placebo_keeps_each_period_time_in():
+    w = world(n=1200)
+    base = w[("T", "time_5m")]
+    gate = {"rule": "price_sma", "params": {"n": 40}, "cadence": "time_15m"}
+    bare, bare_valid = sp.evaluate(sp.bare("sma_cross", {"fast": 5, "slow": 20}, "time_5m"), "T", getter(w))
+    opened = sp.from_dict({"rule": "sma_cross", "params": {"fast": 5, "slow": 20}, "cadence": "time_5m", "gates": [{**gate, "open": True}]})
+    st, va = sp.evaluate(opened, "T", getter(w))
+    real, real_valid = sp.evaluate(sp.from_dict({**opened.to_dict(), "gates": [gate]}), "T", getter(w))
+    assert np.array_equal(va, real_valid) and va.sum() < bare_valid.sum()          # same warm-up as the real gate
+    assert np.array_equal(st[va], (bare[va] > 0).astype(np.int8)) and not st[~va].any()
+    assert opened.analysis_only and opened.causal and opened.id.endswith("gate[price_sma(40)@15m~open]")
+
+    g15 = w[("T", "time_15m")]
+    mid = int(g15["ts_ms"][g15["ts_ms"].size // 2])
+    periods = [[int(g15["ts_ms"][0]) - 1, mid], [mid, int(g15["ts_ms"][-1])]]
+    placebo = sp.from_dict({"rule": "hold", "params": {}, "cadence": "time_15m",
+                            "gates": [{"rule": "price_sma", "params": {"n": 40}, "roll": 0.5, "roll_within": periods}]})
+    real15 = sp.from_dict({"rule": "hold", "params": {}, "cadence": "time_15m", "gates": [{"rule": "price_sma", "params": {"n": 40}}]})
+    ps, pv = sp.evaluate(placebo, "T", getter(w))
+    rs, rv = sp.evaluate(real15, "T", getter(w))
+    assert np.array_equal(pv, rv) and not np.array_equal(ps, rs)                    # warm-up stays put, the path moves
+    for a, b in periods:
+        m = (g15["ts_ms"] > a) & (g15["ts_ms"] <= b)
+        assert ps[m].sum() == rs[m].sum() and rs[m].sum() > 0                       # the same time in, period by period
+    assert placebo.analysis_only and not placebo.causal and "~roll(0.5,in-period)" in placebo.id
+    assert sp.from_dict(placebo.to_dict()) == placebo
+    with pytest.raises(ValueError):
+        from strategy import paper
+        import tempfile, pathlib
+        f = pathlib.Path(tempfile.mkdtemp()) / "b.yaml"
+        f.write_text(yaml.safe_dump({"id": "x", "instruments": ["T"], "strategies": [opened.to_dict()]}), encoding="utf-8")
+        paper.load_book(f)

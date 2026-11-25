@@ -73,9 +73,12 @@ def scale_params(params: dict, m: float) -> dict:
     return out
 
 
-def specs_of(decl: dict) -> list[sp.Spec]:
-    """The declared specs, in a fixed order, without duplicates."""
+def specs_of(decl: dict, blocks: set[str] | None = None) -> list[sp.Spec]:
+    """The declared specs, in a fixed order, without duplicates. ``blocks``
+    restricts a run to some of the declared spec blocks."""
     block = decl["specs"]
+    if blocks:
+        block = {k: v for k, v in block.items() if k in blocks}
     if "same_as" in block:                                   # exactly the specs of another declaration
         other, _ = load_declaration(repo_root() / block["same_as"])
         return specs_of(other)
@@ -104,7 +107,10 @@ def specs_of(decl: dict) -> list[sp.Spec]:
         bases = [b for b in bases if b.rule not in skip]
         bases += [sp.from_dict({**d, "cadence": c}, side) for d in lay.get("extra_bases") or [] for c in cadences]
         out += [b for b in bases if b.rule == sp.HOLD]       # buy and hold itself, as the base of its gated forms
+        if lay.get("include_bases"):
+            out += [b for b in bases if b.rule != sp.HOLD]
         roll = float(lay.get("placebo_roll") or 0.0)
+        within = [[feed.ms(a), feed.ms(b)] for a, b in decl["periods"].values()] if lay.get("placebo_within_periods") else None
         for b in bases:
             for vname, v in lay["variants"].items():
                 d = b.to_dict()
@@ -121,8 +127,10 @@ def specs_of(decl: dict) -> list[sp.Spec]:
                     d["gates"] = gates
                 out.append(sp.from_dict(d, side))
                 if gates and roll:                           # the same variant with its gate at the wrong times
-                    d["gates"] = [{**g, "roll": roll} for g in gates]
+                    d["gates"] = [{**g, "roll": roll, **({"roll_within": within} if within else {})} for g in gates]
                     out.append(sp.from_dict(d, side))
+                if gates and lay.get("warm_base"):           # the same variant with its gates held open: its fair base
+                    out.append(sp.from_dict({**d, "gates": [{**g, "open": True} for g in gates]}, side))
     seen, uniq = set(), []
     for s in out:
         if s.id not in seen:
@@ -319,6 +327,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default="runs/surface")
     ap.add_argument("--workers", type=int, default=10)
     ap.add_argument("--cost-mult", type=float, default=1.0, help="stress run: multiply every cost; outputs go to <id>_cost<x>")
+    ap.add_argument("--blocks", nargs="*", help="run only these declared spec blocks (for example: grid)")
     ap.add_argument("--dry-run", action="store_true", help="allow an uncommitted declaration; outputs are stamped DRY")
     args = ap.parse_args(argv)
 
@@ -344,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
     end_ms = max(b for _, b in periods.values())           # bars after the last scored period are never loaded
     costs = load_cost_model("crypto")
     rate = (costs.fee_bps + costs.slippage_bps + costs.half_spread_bps) / _BPS * float(args.cost_mult)
-    specs = specs_of(decl)
+    specs = specs_of(decl, set(args.blocks) if args.blocks else None)
     source = decl.get("source", "klines")
     root = str(repo_root() / decl["data_root"]) if source == "gold" else None
     stress = "" if args.cost_mult == 1.0 else f"_cost{args.cost_mult:g}x"
@@ -376,7 +385,7 @@ def main(argv: list[str] | None = None) -> int:
         "declaration": str(decl_path).replace("\\", "/"), "declaration_sha256": decl_sha, "id": decl["id"],
         "source": source, "periods": {k: decl["periods"][k] for k in periods}, "unsealed": sorted(unseal),
         "freeze": args.freeze, "freeze_sha256": hashlib.sha256(Path(args.freeze).read_bytes()).hexdigest() if args.freeze else None,
-        "n_specs": len(specs), "cost_per_side": rate, "cost_mult": args.cost_mult, "null": with_null,
+        "n_specs": len(specs), "blocks": args.blocks, "cost_per_side": rate, "cost_mult": args.cost_mult, "null": with_null,
         "git_commit": _git("rev-parse", "HEAD"), "git_dirty": bool(_git("status", "--porcelain", "--", "strategy", "config")),
         "dry_run": bool(args.dry_run), "seconds": round(time.time() - t0, 1),
         "finished_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),

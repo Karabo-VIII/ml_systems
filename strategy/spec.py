@@ -36,11 +36,17 @@ Gates, hold and exits need ``side: long_flat``. A bare spec (rule, params,
 cadence) is exactly a census strategy and keeps the census id
 ``label|cadence``.
 
-Two things exist for analysis only. ``rule: hold`` is always long: buy and
-hold, as a base to put a gate on. A gate with ``roll: 0.5`` has its on/off
-path moved round by that share of its series: the same amount of time in and
-the same run lengths at the wrong times, a placebo for the gate's timing. A
-rolled gate reads the future, so the paper engine refuses it.
+Three things exist for analysis only. ``rule: hold`` is always long: buy and
+hold, as a base to put a gate on. A gate with ``open: true`` is always on but
+keeps its own warm-up, so a strategy behind it is invalid on exactly the bars
+the real gate would make it invalid: the fair base to compare a gated variant
+with. A gate with ``roll: 0.5`` is a placebo for the gate's timing: its on/off
+path is moved round by that share, which keeps the time in and the run
+lengths and puts them at the wrong times. With ``roll_within`` (a list of
+``[start_ms, end_ms]`` periods) the path is moved round inside each period,
+over the gate's valid bars of that period, and the warm-up stays where it is;
+without it the whole series, validity included, is moved. A rolled gate reads
+the future, so the paper engine refuses it.
 """
 
 from __future__ import annotations
@@ -87,13 +93,15 @@ class Gate:
     cadence: str | None = None
     instrument: str | None = None
     roll: float = 0.0
+    roll_within: tuple = ()
+    open: bool = False
 
     @property
     def tag(self) -> str:
         where = (self.instrument + ":" if self.instrument else "")
         when = ("@" + _SHORT[self.cadence] if self.cadence else "")
-        placebo = (f"~roll({_fmt(self.roll)})" if self.roll else "")
-        return f"gate[{where}{setting_label(self.rule, self.params)}{when}{placebo}]"
+        placebo = (f"~roll({_fmt(self.roll)}{',in-period' if self.roll_within else ''})" if self.roll else "")
+        return f"gate[{where}{setting_label(self.rule, self.params)}{when}{placebo}{'~open' if self.open else ''}]"
 
 
 @dataclass(frozen=True)
@@ -135,6 +143,12 @@ class Spec:
         return not any(g.roll for g in self.gates)
 
     @property
+    def analysis_only(self) -> bool:
+        """A placebo gate reads the future, and an open gate does nothing but
+        wait for its warm-up. Neither belongs in a book."""
+        return any(g.roll or g.open for g in self.gates)
+
+    @property
     def sha(self) -> str:
         """sha256 of ``json.dumps(to_dict(), sort_keys=True, separators=(",", ":"))``:
         sorted keys and the compact separators. Other separators give another hash."""
@@ -151,7 +165,9 @@ class Spec:
         if self.gates:
             d["gates"] = [{"rule": g.rule, "params": dict(g.params), **({"cadence": g.cadence} if g.cadence else {}),
                            **({"instrument": g.instrument} if g.instrument else {}),
-                           **({"roll": g.roll} if g.roll else {})} for g in self.gates]
+                           **({"roll": g.roll} if g.roll else {}),
+                           **({"roll_within": [list(x) for x in g.roll_within]} if g.roll_within else {}),
+                           **({"open": True} if g.open else {})} for g in self.gates]
         if self.hold:
             d["hold"] = dict(self.hold)
         if self.exits:
@@ -171,13 +187,14 @@ def from_dict(d: dict, side: str | None = None) -> Spec:
         raise KeyError(f"unknown timeframe {d['cadence']}")
     gates = []
     for g in d.get("gates") or []:
-        if set(g) - {"rule", "params", "cadence", "instrument", "roll"}:
+        if set(g) - {"rule", "params", "cadence", "instrument", "roll", "roll_within", "open"}:
             raise KeyError(f"unknown gate keys in {g}")
         if g["rule"] not in rules.RULES:
             raise KeyError(f"gate rule {g['rule']} is not in strategy/rules.py")
         if g.get("cadence") and g["cadence"] not in _SHORT:
             raise KeyError(f"unknown gate timeframe {g['cadence']}")
-        gates.append(Gate(g["rule"], dict(g.get("params") or {}), g.get("cadence"), g.get("instrument"), float(g.get("roll") or 0.0)))
+        gates.append(Gate(g["rule"], dict(g.get("params") or {}), g.get("cadence"), g.get("instrument"), float(g.get("roll") or 0.0),
+                          tuple((int(a), int(b)) for a, b in g.get("roll_within") or ()), bool(g.get("open"))))
     exits = []
     for e in d.get("exits") or []:
         if e.get("kind") not in EXIT_KINDS:
@@ -329,7 +346,16 @@ def evaluate(spec: Spec, instrument: str, get: Getter) -> tuple[np.ndarray, np.n
             ok[:] = False
             continue
         gs, gv = rules.compute(g.rule, g.params, gb)
-        if g.roll:                                                 # placebo: the same path at the wrong times
+        if g.open:                                                 # always on, with the gate's own warm-up
+            gs = gv.astype(np.int8)
+        if g.roll and g.roll_within:                               # placebo, moved round inside each period
+            gs = gs.copy()
+            gts = gb["ts_ms"]
+            for a, b in g.roll_within:
+                idx = np.flatnonzero(gv & (gts > a) & (gts <= b))
+                if idx.size:
+                    gs[idx] = np.roll(gs[idx], int(round(g.roll * idx.size)))
+        elif g.roll:                                               # placebo, the whole series moved round
             k = int(round(g.roll * gs.size))
             gs, gv = np.roll(gs, k), np.roll(gv, k)
         at = np.searchsorted(gb["ts_ms"], ts, side="right") - 1    # last gate bar closed at or before this close

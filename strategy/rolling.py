@@ -234,6 +234,11 @@ def sign_test(d: np.ndarray) -> tuple[int, int, float]:
     return w, n, float(p)
 
 
+def _nanmean(col: pl.Series) -> float:
+    x = col.to_numpy().astype(float)
+    return float(np.nanmean(x)) if np.isfinite(x).any() else float("nan")
+
+
 def sleeve_curve(ret: np.ndarray, hold: int) -> tuple[float, float]:
     """Wealth and worst drawdown of ``hold`` overlapping sleeves of equal
     capital, each rolling a non-overlapping chain of windows, not netted."""
@@ -333,8 +338,8 @@ def analyse(decl: dict, M: dict, seed: int = 20261126) -> tuple[pl.DataFrame, pl
         rec = {"cost_mult": cm, "variant": name, "dates": g.height, "weeks": int(np.isfinite(s0).sum()),
                "mean_picks": float(g["n_sel"].mean()), "mean_week": float(np.nanmean(s0)),
                "weeks_up": float(np.nanmean(s0 > 0)), "sleeve_wealth": wealth, "sleeve_max_dd": dd,
-               "mean_trades": float(g["trades"].mean()), "share_fast": float(g["share_fast"].mean()),
-               "pct_tf": float(g["pct_tf"].mean()), "pct_tf_fam": float(g["pct_tf_fam"].mean()),
+               "mean_trades": _nanmean(g["trades"]), "share_fast": _nanmean(g["share_fast"]),
+               "pct_tf": _nanmean(g["pct_tf"]), "pct_tf_fam": _nanmean(g["pct_tf_fam"]),
                "dates_tied": int(g["tied"].sum()), "unseen_picks": int(g["unseen_picks"].sum()),
                "phase_vs_all": [float(np.nanmean((x["sel"] - x["all"]).to_numpy())) for x in
                                 (g.filter(pl.col("date") % hold == ph) for ph in range(hold))]}
@@ -425,6 +430,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default="runs/rolling")
     ap.add_argument("--workers", type=int, default=10)
     ap.add_argument("--dry-run", action="store_true", help="allow an uncommitted declaration; outputs are stamped DRY")
+    ap.add_argument("--analyse-only", action="store_true", help="reuse matrices.npz of an earlier run of this declaration")
     args = ap.parse_args(argv)
     decl_path = Path(args.declaration)
     decl, sha = load_declaration(decl_path)
@@ -434,8 +440,12 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = repo_root() / args.out / (decl["id"] + ("_DRY" if args.dry_run else ""))
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    M = build_matrices(decl, args.workers)
-    np.savez_compressed(out_dir / "matrices.npz", **M)
+    if args.analyse_only:
+        with np.load(out_dir / "matrices.npz") as z:
+            M = {k: z[k] for k in z.files}
+    else:
+        M = build_matrices(decl, args.workers)
+        np.savez_compressed(out_dir / "matrices.npz", **M)
     cohorts, summary, corr = analyse(decl, M)
     cohorts.write_parquet(out_dir / "cohorts.parquet")
     summary.write_parquet(out_dir / "summary.parquet")

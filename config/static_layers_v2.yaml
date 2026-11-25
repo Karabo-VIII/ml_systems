@@ -1,0 +1,125 @@
+# IMPROVEMENT LAYERS, second declaration -- the same ten variants as part B of
+# config/static_permutations_v1.yaml, with two defects of that design removed.
+#
+# What was wrong in v1 (found by the pipeline session from the construction,
+# before any layer verdict was used):
+#
+#   1. Warm-up. A gated variant is invalid, and so in cash, while its gate
+#      warms up: 49 days for a 50-day average. The bare rule it was compared
+#      with traded those days. History starts on 2020-01-01 and January and
+#      February 2020 were a rally, so in 2020 the comparison charged the gate
+#      for a rally it was never allowed to trade.
+#   2. Placebo. The placebo moved the gate's whole on/off path, validity
+#      included, round by half the series. That carried the warm-up stretch
+#      into early 2021, where the placebo then sat out a rally the real gate
+#      traded, and it swapped the two years' time in the market.
+#
+#   Together they pushed gate verdicts toward failing in 2020 and passing in
+#   2021. Part B of v1 is superseded by this file; no verdict is taken from it.
+#
+# Committed BEFORE its run. Same runner, same rules about sealed periods.
+
+id: static_layers_v2
+declared_utc: "2026-11-26"
+supersedes: part B (layers) of config/static_permutations_v1.yaml
+owner_directive: >-
+  2026-11-26: explore the strategy layer thoroughly and methodically, no ML;
+  work through the other layers; diligent discovery, not number-hunting.
+
+prior_looks:
+  - Everything listed in config/static_permutations_v1.yaml.
+  - The first run of v1's layers was read while testing the report code - its 5m table and the list of variants its rule called helping (confirm3 at 30m, hold12_6 at 5m, 15m, 30m, 1h and 4h, htf at 1h). No variant, value or mark below was changed because of it. The variants and their values are v1's, unchanged.
+  - The pipeline session's break-even table from v1's cells was read - the median rule's timing does not pay its costs below 1h, with or without these layers.
+
+source: klines
+source_note: Venue klines, not pipeline gold. On 2020 this runner on klines reproduces the census exactly.
+history_start: "2020-01-01"
+side: long_flat
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+
+periods:
+  y2020: ["2020-01-01", "2021-01-01"]
+  y2021: ["2021-01-01", "2022-01-01"]
+  y2022: ["2022-01-15", "2023-01-01"]    # the sealed year scores from 15 January
+sealed_periods: [y2022]
+embargo_days: 0
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+  min_round_trips: 100
+null: all
+
+specs:
+  layers:
+    base: config/strategy_static_2020.yaml
+    include_bases: true                         # the bare rules are scored in this run too
+    skip_rules: [coin_flip, dow_weekday]
+    extra_bases: [{rule: hold, params: {}}]     # buy and hold, so each gate is also put on plain exposure
+    htf_map: {time_5m: time_1h, time_15m: time_1h, time_30m: time_2h, time_1h: time_4h, time_2h: time_1d, time_4h: time_1d}
+    warm_base: true                # each gated variant is compared with the same rule behind the same gates held open
+    placebo_roll: 0.5              # each gated variant has a placebo, its gate path moved round by half ...
+    placebo_within_periods: true   # ... inside each period, over the gate's valid bars, validity left in place
+    variants:
+      htf:        {gates: [{rule: price_sma, params: {n: 50}, cadence: htf}]}
+      btc:        {gates: [{rule: price_sma, params: {n: 50}, cadence: time_1d, instrument: BTCUSDT}]}
+      self200:    {gates: [{rule: price_sma, params: {n: 200}}]}
+      flow:       {gates: [{rule: taker_ratio, params: {n: 14}}]}
+      confirm3:   {confirm: 3}
+      hold12_6:   {hold: {min_hold: 12, cooldown: 6}}
+      trail_atr3: {exits: [{kind: trail_atr, n: 14, k: 3.0}]}
+      time24:     {exits: [{kind: time_stop, bars: 24}]}
+      htf_btc:    {gates: [{rule: price_sma, params: {n: 50}, cadence: htf}, {rule: price_sma, params: {n: 50}, cadence: time_1d, instrument: BTCUSDT}]}
+      btc_trail:  {gates: [{rule: price_sma, params: {n: 50}, cadence: time_1d, instrument: BTCUSDT}], exits: [{kind: trail_atr, n: 14, k: 3.0}]}
+
+# ---- how a variant is judged ------------------------------------------------
+comparisons:
+  gated_variant:
+    warm_base: >-
+      The same rule behind the same gates held open: always on, but invalid on
+      exactly the bars the real gates are still warming up. A variant with a
+      gate and an exit (btc_trail) keeps the exit in its base, so the
+      comparison isolates the gate. With two gates (htf_btc) both are held open.
+    placebo: >-
+      The same variant with each gate's on/off path moved round by half inside
+      each year, over the gate's valid bars of that year. Time in the market
+      and run lengths per year equal the real gate's; only the timing differs.
+    raw_effect: variant minus warm base. In a falling stretch any cut in exposure looks good here, which is why it is not the verdict.
+    placebo_effect: placebo minus warm base
+    timing_value: variant minus placebo. This is the verdict.
+  ungated_variant:
+    base: the bare rule
+    split: >-
+      A hold rule or an exit has no placebo, and its paired change mixes three
+      things - better timing, fewer fees, and longer trades. So each paired
+      change in the year's summed result is split into the change before
+      costs (gross) and the costs saved.
+    reading_rule: >-
+      At 5m to 30m a gain is read as fee relief unless the gross change is
+      also positive. A larger result per round trip can come from longer
+      trades alone in a trending year (the old project's record D61 is that
+      trap), so it is reported and not used as the verdict by itself.
+  on_buy_and_hold: every variant is also applied to plain holding, with the same warm base and placebo. A gate that times buy and hold as well as it times the rules is market timing, not a better rule.
+
+helps:
+  gated_variant: >-
+    In 2020 and in 2021, each on its own - the median over rules of the
+    timing value in book wealth (log) is above 0, and the variant's book
+    wealth is above its placebo's for at least 60% of rules.
+  ungated_variant: >-
+    In 2020 and in 2021, each on its own - the median paired change in the
+    result before costs is above 0, the median paired change in net result
+    per round trip is above 0, and at least 60% of rules improve their book
+    wealth.
+  both: pairs are taken over rules where the base and the variant are both eligible (5 coins, 100 round trips over the two years); the number kept is reported.
+frozen_for_the_sealed_year: each helping variant applied to each frozen textbook cell (config/static_permutations_v1.yaml, part A) of the same timeframe, if the layered cell is itself eligible.
+
+expected_from_old_records:
+  - A BTC trend gate lifted plain exposure as much as it lifted rules. Expected again; the buy-and-hold row will show it.
+  - Gates preserve capital more than they add return. Expected - drawdown down, little timing value in rising years.
+  - A fixed time stop cuts long trends. Expected to hurt slow trend rules.
+  - Confirmation, minimum holds and cooldowns cut round trips. At 5m to 30m expect fee relief without a positive gross change.
+
+multiplicity:
+  trials: 10 variants x 6 timeframes = 60 verdicts; every one is reported
+  note: with two years and a 60% majority over about 78 rules that largely move together, a "helps" is weak evidence; the sealed year is the test.
