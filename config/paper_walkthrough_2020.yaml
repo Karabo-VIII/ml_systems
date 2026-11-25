@@ -1,0 +1,60 @@
+# PAPER WALKTHROUGH, CALENDAR 2020 -- a bar-by-bar replay of every declared
+# static rule on six timeframes over one two-week slice.
+#
+# Purpose: to show the mechanics. When does a rule decide, where is it filled,
+# what does a round trip cost. It is a demonstration, not a test: two weeks of
+# one year say nothing about whether a rule works, and 2020 has been read in
+# full by the census (docs/STRATEGY_STATIC_2020.md).
+#
+# This file is committed BEFORE the replay runs. The slice is not chosen by
+# hand: its first day is drawn from the sha256 of this file (see replay.draw),
+# so it could not be picked by looking at results. strategy/paper.py refuses
+# to draw from an uncommitted file.
+
+id: walkthrough_2020_v1
+declared_utc: "2026-11-26"
+owner_directive: >-
+  2026-11-26: decompose the strategies by timeframe (5m, 15m, 30m, 1h, 2h,
+  4h); take a two-week slice and walk through the decisions of every strategy
+  on it, blind; show that a backtested strategy can be paper traded on live
+  Binance data.
+
+market: crypto
+side: long_flat            # spot: long or cash
+history_bars: 3000         # each decision reads at most this many closed bars
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+
+# Every rule and setting of the census declaration, unchanged, at these timeframes.
+all_declared:
+  declaration: config/strategy_static_2020.yaml
+  cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+
+accounting:
+  engine: strategy/paper.py, the same stepping code the live paper loop runs
+  fill: a target decided at the close of bar t is filled at the open of bar t+1
+  costs: config/pipeline.yaml backtest.crypto, charged on every change of position
+  start: every sleeve starts flat; the first decision is at the close of the first bar of the slice
+  end: a round trip still open at the end is marked at the last close, with no exit cost, and is not counted as closed
+
+replay:
+  source: gold             # the pipeline's bars; 15m is the exact aggregate of the 5m bars
+  data_root: data/u10
+  slice_days: 14
+  earliest_start: "2020-05-01"   # leaves four months of history before the slice for the slowest 4h rule
+  latest_start: "2020-12-17"
+  draw: >-
+    first day = earliest_start + (the first 12 hex digits of this file's
+    sha256, read as an integer, modulo the number of days from earliest_start
+    to latest_start inclusive). The slice is that day 00:00 UTC plus 14 days.
+
+# Named before the run, to be walked through decision by decision whatever
+# they do: the simplest moving-average rule, the simplest channel rule and the
+# simplest mean-reversion rule, on the benchmark coin, at every timeframe.
+narrated:
+  instrument: BTCUSDT
+  strategies: ["sma_cross(10,50)", "donchian(20,10)", "rsi_revert(14,30,70,50)"]
+
+checks:
+  - Every bar-by-bar decision is compared with the same rule computed in one pass over the whole year; the count that differ is reported per timeframe.
+  - The bars of the slice are compared with Binance public klines, bar for bar (python -m strategy.feed check).
+  - coin_flip is indexed by bar position, so on a 3000-bar window it draws a different random path than in the census. It is a control with no skill either way.

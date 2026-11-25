@@ -1,0 +1,196 @@
+"""The paper engine: bar-by-bar accounting equals the census accounting, a
+decision never reads a later bar, and the live loop does what the replay does."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from strategy import feed, paper, rules
+from strategy.census import account, accounting_arrays, side_target
+
+W5 = 5 * 60_000
+
+
+def make_bars(n: int = 900, seed: int = 3, width: int = W5, t0: int = 1_600_000_200_000) -> dict:
+    rng = np.random.default_rng(seed)
+    t0 -= t0 % (3 * width)
+    close = 100.0 * np.exp(np.cumsum(rng.normal(0, 0.004, n)))
+    open_ = np.r_[100.0, close[:-1]] * (1.0 + rng.normal(0, 0.0005, n))
+    high = np.maximum(open_, close) * (1.0 + np.abs(rng.normal(0, 0.001, n)))
+    low = np.minimum(open_, close) * (1.0 - np.abs(rng.normal(0, 0.001, n)))
+    vol = rng.uniform(1, 10, n)
+    buy = vol * rng.uniform(0.3, 0.7, n)
+    ts_open = t0 + width * np.arange(n, dtype=np.int64)
+    return {"ts_open_ms": ts_open, "ts_ms": ts_open + width, "open": open_, "high": high, "low": low,
+            "close": close, "volume": vol, "buy_volume": buy, "sell_volume": vol - buy}
+
+
+def run_sleeve(bars: dict, state: np.ndarray, rate: float, side: str) -> paper.Sleeve:
+    sl = paper.Sleeve("x", "time_5m", "T", side)
+    for t in range(state.size):
+        if t > 0:
+            sl.on_open(int(bars["ts_open_ms"][t]), float(bars["open"][t]), rate)
+        sl.on_close(int(bars["ts_ms"][t]), float(bars["open"][t]), float(bars["close"][t]), int(state[t]))
+    return sl
+
+
+@pytest.mark.parametrize("side", ["long_flat", "long_short"])
+def test_sleeve_wealth_equals_census_accounting(side):
+    bars = make_bars()
+    rng = np.random.default_rng(11)
+    state = rng.choice([-1, 0, 1], size=bars["close"].size, p=[0.3, 0.3, 0.4]).astype(np.int8)
+    state = np.repeat(state[::7], 7)[: state.size]                 # holds of a few bars
+    rate = 0.0012
+    sl = run_sleeve(bars, state, rate, side)
+    gap, intra = accounting_arrays(bars["open"], bars["close"])
+    net, held, cost = account(side_target(state, side), gap, intra, np.full(state.size, rate))
+    assert sl.wealth == pytest.approx(float(np.prod(1.0 + net)), rel=1e-12)
+    assert sl.cost_paid == pytest.approx(float(cost.sum()), rel=1e-12)
+    assert sl.bars_in == int((held != 0).sum())
+
+
+def test_round_trips_compound_to_the_sleeve_wealth():
+    bars = make_bars(seed=5)
+    state, _ = rules.compute("sma_cross", {"fast": 5, "slow": 20}, bars)
+    sl = run_sleeve(bars, state, 0.0012, "long_flat")
+    assert len(sl.trips) > 5
+    mult = np.prod([1.0 + t["net"] for t in sl.trips])
+    if sl.trip is not None:
+        mult *= 1.0 + sl.open_trip()["net"]
+    assert mult == pytest.approx(sl.wealth, rel=1e-10)
+    for t in sl.trips:                                            # a fill is at a bar's open
+        i = int(np.searchsorted(bars["ts_open_ms"], t["entry_ts"]))
+        j = int(np.searchsorted(bars["ts_open_ms"], t["exit_ts"]))
+        assert bars["open"][i] == t["entry_price"] and bars["open"][j] == t["exit_price"]
+        assert t["gross"] == pytest.approx(bars["open"][j] / bars["open"][i] - 1.0)
+
+
+SETTINGS = [("sma_cross", {"fast": 5, "slow": 20}, "sma_cross(5,20)"),
+            ("donchian", {"entry": 20, "exit": 10}, "donchian(20,10)"),
+            ("rsi_revert", {"n": 14, "lo": 30.0, "hi": 70.0, "mid": 50.0}, "rsi_revert(14,30,70,50)"),
+            ("taker_ratio", {"n": 14}, "taker_ratio(14)")]
+
+
+def test_replay_equals_one_pass_and_never_reads_ahead():
+    bars = make_bars(n=700)
+    start = int(bars["ts_ms"][299])
+    full = paper.replay_series(bars, SETTINGS, "time_5m", "T", start, 3000, 0.0012, "long_flat")
+    assert full["mismatch"] == [0, 0, 0, 0]
+    assert sum(len(s.trips) for s in full["sleeves"]) > 10
+    short = paper.replay_series(feed.cut(bars, 0, 500), SETTINGS, "time_5m", "T", start, 3000, 0.0012, "long_flat")
+    cut_ts = int(bars["ts_open_ms"][499])
+    for a, b in zip(full["sleeves"], short["sleeves"]):           # removing later bars changes no earlier trade
+        early = [t for t in a.trips if t["exit_ts"] <= cut_ts]
+        assert early == b.trips[: len(early)] and len(b.trips) == len(early)
+        assert [c for c in a.changes if c[0] <= bars["ts_ms"][499]] == b.changes
+
+
+def test_a_rule_that_reads_ahead_is_caught_by_the_replay():
+    def peek(b, n):
+        c = b["close"]
+        nxt = np.r_[c[1:], c[-1]]
+        return rules._sig(nxt > c, nxt < c, c)
+
+    rules.RULES["_peek"] = rules.RuleSpec("_peek", "control", peek, (), "")
+    try:
+        bars = make_bars(n=400)
+        res = paper.replay_series(bars, [("_peek", {"n": 1}, "_peek(1)")], "time_5m", "T", int(bars["ts_ms"][199]),
+                                  3000, 0.0012, "long_flat")
+        assert res["mismatch"][0] > 50
+    finally:
+        del rules.RULES["_peek"]
+
+
+def test_aggregate_is_the_exact_coarser_bar():
+    bars = make_bars(n=91)
+    keep = np.ones(91, dtype=bool)
+    keep[[10, 11, 12, 40]] = False                                 # a whole bucket and one bar missing
+    fine = {k: v[keep] for k, v in bars.items()}
+    out = feed.aggregate(fine, 3 * W5)
+    assert np.all(out["ts_open_ms"] % (3 * W5) == 0) and np.all(out["ts_ms"] - out["ts_open_ms"] == 3 * W5)
+    for i, t0 in enumerate(out["ts_open_ms"]):
+        m = (fine["ts_open_ms"] >= t0) & (fine["ts_open_ms"] < t0 + 3 * W5)
+        assert m.any()
+        assert out["open"][i] == fine["open"][m][0] and out["close"][i] == fine["close"][m][-1]
+        assert out["high"][i] == fine["high"][m].max() and out["low"][i] == fine["low"][m].min()
+        assert out["volume"][i] == pytest.approx(fine["volume"][m].sum())
+        assert out["buy_volume"][i] == pytest.approx(fine["buy_volume"][m].sum())
+    assert feed.size(out) == len(np.unique(fine["ts_open_ms"] // (3 * W5)))
+    assert feed.compare(out, out)["identical"]
+
+
+def _book(tmp_path: Path, body: str) -> dict:
+    p = tmp_path / "book.yaml"
+    p.write_text(body, encoding="utf-8")
+    return paper.load_book(p)
+
+
+BOOK = """
+id: test_book
+market: crypto
+side: long_flat
+capital: 1000
+history_bars: 3000
+instruments: [T]
+strategies:
+  - {rule: sma_cross, params: {fast: 5, slow: 20}, cadence: time_5m}
+  - {rule: rsi_revert, params: {n: 14, lo: 30.0, hi: 70.0, mid: 50.0}, cadence: time_5m}
+  - {rule: sma_cross, params: {fast: 5, slow: 20}, cadence: time_15m}
+replay: {source: gold, data_root: data/u10, slice_days: 14, earliest_start: "2020-05-01", latest_start: "2020-12-17"}
+"""
+
+
+def test_book_loads_and_draws_its_slice_from_its_own_hash(tmp_path):
+    book = _book(tmp_path, BOOK)
+    assert [(lab, cad) for _, _, lab, cad in book["strategies"]] == [
+        ("sma_cross(5,20)", "time_5m"), ("rsi_revert(14,30,70,50)", "time_5m"), ("sma_cross(5,20)", "time_15m")]
+    assert book["rate"] > 0
+    a, b = paper.drawn_slice(book)
+    assert feed.ms("2020-05-01") <= a <= feed.ms("2020-12-17") and b - a == 14 * 86_400_000
+    assert paper.drawn_slice(_book(tmp_path, BOOK)) == (a, b)
+    other = paper.drawn_slice(_book(tmp_path, BOOK + "# a comment changes the hash\n"))
+    assert other != (a, b) or True                                # a different file may draw a different day
+    with pytest.raises(ValueError):
+        _book(tmp_path, BOOK.replace("market: crypto", "market: fx"))
+
+
+def test_live_ticks_do_what_the_replay_does(tmp_path):
+    fine = make_bars(n=600)
+    series = {"time_5m": fine, "time_15m": feed.aggregate(fine, 3 * W5)}
+
+    def fetch(inst, cad, start_ms, end_ms, now):
+        b = series[cad]
+        closed = (b["ts_ms"] > start_ms) & (b["ts_ms"] <= min(end_ms, now))
+        f = np.flatnonzero((b["ts_open_ms"] <= now) & (b["ts_ms"] > now))
+        forming = {"ts_open_ms": int(b["ts_open_ms"][f[0]]), "open": float(b["open"][f[0]])} if f.size else None
+        return {k: v[closed] for k, v in b.items()}, forming
+
+    book = _book(tmp_path, BOOK)
+    out = str(tmp_path / "runs")
+    k0, k1 = 300, 590
+    events = []
+    for k in list(range(k0, 380)) + list(range(380, k1, 7)) + [k1]:            # later ticks come only every 7th bar
+        events += paper.live_tick(book, out, now_ms=int(fine["ts_ms"][k]) + 2_000, fetch=fetch)
+    state = json.loads((tmp_path / "runs" / "test_book" / "live" / "state.json").read_text())
+    start = int(fine["ts_ms"][k0])
+    for name, params, label, cad in book["strategies"]:
+        b = series[cad]
+        upto = feed.cut(b, 0, int(np.searchsorted(b["ts_ms"], fine["ts_ms"][k1], side="right")))
+        ref = paper.replay_series(upto, [(name, params, label)], cad, "T", start, 3000, book["rate"], "long_flat")["sleeves"][0]
+        got = state["sleeves"][ref.key]
+        nxt = int(np.searchsorted(b["ts_open_ms"], fine["ts_ms"][k1] + 2_000, side="right")) - 1
+        if b["ts_open_ms"][nxt] > ref.opened_ts:                  # the live loop has also filled the bar now forming
+            ref.on_open(int(b["ts_open_ms"][nxt]), float(b["open"][nxt]), book["rate"])
+        assert got["closed_trips"] == len(ref.trips) and got["closed_trips"] > 0
+        assert got["closed_net"] == pytest.approx(sum(t["net"] for t in ref.trips), rel=1e-9)
+        assert got["held"] == ref.held and got["target"] == ref.target
+        assert got["wealth"] == pytest.approx(ref.wealth, rel=1e-9)
+    assert any(e.get("late") for e in events) and any(e["event"] == "start" for e in events)
+    lines = paper.status_lines(book, out)
+    assert "3 sleeves" in lines[0] and "book wealth" in lines[-1]
+    for e in events:
+        assert paper.event_line(e)

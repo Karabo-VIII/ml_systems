@@ -194,6 +194,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `CLAUDE.md` | Pipeline invariants that bind changes to `pipeline/` |
 | `README.md` | Setup, CLI, and run examples |
 | `config/asset_launch_dates.json` | Per-asset listing dates used as the history floor |
+| `config/paper_walkthrough_2020.yaml` | Book for the two-week bar-by-bar walkthrough: every declared rule on six timeframes, the slice drawn from the file's own hash, committed before the replay |
 | `config/pipeline.yaml` | Universes, dollar thresholds, windows, lags, FX settings, and splits |
 | `config/static_2020_v1_crypto_freeze.yaml` | The crypto ranking frozen on the discovery months of the 2020 static census, committed before the sealed months were read |
 | `config/strategy_static_2020_neighbours.yaml` | Robustness description written after the crypto verdict: each validated rule with its lengths 25% shorter and longer; selects nothing |
@@ -236,8 +237,10 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `strategy/__init__.py` | Strategy package exports |
 | `strategy/census.py` | Census runner: every declared rule, setting, cadence, and instrument through the engine's accounting, with the look-ahead gate |
 | `strategy/engine.py` | Backtest engine |
+| `strategy/feed.py` | Bars for the paper engine: pipeline gold (15m as the exact aggregate of 5m) and Binance public klines, with a bar-for-bar comparison of the two |
 | `strategy/indicators.py` | Indicator building blocks, each computed from past bars only |
 | `strategy/nulls.py` | Circular-shift test of timing skill |
+| `strategy/paper.py` | Paper trading: one stepping engine for a bar-by-bar replay of a past period and for live Binance bars; sends no order |
 | `strategy/rank.py` | Pass marks, the frozen ranking, the sealed verdict, and the results report |
 | `strategy/rules.py` | The static rule library: one function per naive indicator rule |
 | `strategy/signals.py` | The first three strategy functions |
@@ -261,6 +264,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `tests/test_inspect.py` | Inspect summaries and scoped independent validation |
 | `tests/test_fx_smoke.py` | Optional live Dukascopy smoke |
 | `tests/test_network_smoke.py` | Optional live Vision smoke |
+| `tests/test_paper.py` | Paper engine: accounting equals the census, no decision reads a later bar, the live loop equals the replay, exact bar aggregation |
 | `tests/test_parse_and_contract.py` | Parser and contract tests |
 | `tests/test_rank.py` | Ranking statistics and the freeze, verdict, and report path on made-up data |
 | `tests/test_resume.py` | Interrupt/resume and status tests |
