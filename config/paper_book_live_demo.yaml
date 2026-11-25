@@ -1,0 +1,36 @@
+# LIVE PAPER BOOK, DEMONSTRATION -- proves the path from a backtested rule to
+# a paper position on live Binance bars. It is not a recommendation and holds
+# no money: strategy/paper.py sends no order.
+#
+#   python -m strategy.paper live --book config/paper_book_live_demo.yaml          # one tick
+#   python -m strategy.paper live --book config/paper_book_live_demo.yaml --loop   # tick after every 5m close
+#   python -m strategy.paper status --book config/paper_book_live_demo.yaml
+#
+# Changing this file starts a new book: the live state records the file's hash
+# and refuses to continue under another one.
+
+id: live_demo_v1
+declared_utc: "2026-11-26"
+market: crypto
+side: long_flat            # spot: long or cash
+capital: 10000             # paper USDT, split equally over the sleeves; used only to print the book value
+history_bars: 3000
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+
+strategies:
+  # Validated by the 2020 census (docs/STRATEGY_STATIC_2020.md), 30m to 4h.
+  - {rule: linreg_slope, params: {n: 50}, cadence: time_30m}
+  - {rule: triple_ma, params: {fast: 20, mid: 50, slow: 200}, cadence: time_30m}
+  - {rule: dema_cross, params: {fast: 21, slow: 55}, cadence: time_30m}
+  - {rule: trix, params: {n: 15}, cadence: time_1h}
+  - {rule: sma_cross, params: {fast: 10, slow: 50}, cadence: time_1h}
+  - {rule: kst, params: {r1: 10, r2: 15, r3: 20, r4: 30, s1: 10, s2: 10, s3: 10, s4: 15, signal: 9}, cadence: time_1h}
+  - {rule: hma_cross, params: {fast: 21, slow: 55}, cadence: time_1h}
+  - {rule: rsi2_pullback, params: {trend: 200, rsi_n: 2, lo: 10.0, exit_n: 5}, cadence: time_1h}
+  - {rule: cvd_trend, params: {n: 50}, cadence: time_2h}
+  - {rule: roc, params: {n: 120}, cadence: time_4h}
+  - {rule: taker_ratio, params: {n: 14}, cadence: time_4h}
+  # Not validated. The census found no naive rule that pays its costs at 5m,
+  # and it never ran 15m. These two are here to watch the fast timeframes work.
+  - {rule: sma_cross, params: {fast: 10, slow: 50}, cadence: time_5m}
+  - {rule: sma_cross, params: {fast: 10, slow: 50}, cadence: time_15m}

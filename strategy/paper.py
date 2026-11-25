@@ -368,6 +368,7 @@ def replay(book: dict, source: str, start_ms: int, end_ms: int, root: Path, out_
             results.append(_replay_task(task))
             print(f"[replay] {i}/{len(tasks)} series, {time.time() - t0:.0f}s", flush=True)
     else:
+        os.environ.setdefault("POLARS_MAX_THREADS", "1")            # read when a worker imports polars
         with Pool(workers) as pool:
             for i, res in enumerate(pool.imap_unordered(_replay_task, tasks), 1):
                 results.append(res)
@@ -466,6 +467,54 @@ def _atomic_json(path: Path, obj) -> None:
     os.replace(tmp, path)
 
 
+def _same_columns(a: feed.Bars, b: feed.Bars) -> list[str]:
+    return [k for k in a if k in b]
+
+
+def live_bars(d: Path, inst: str, cad: str, history_bars: int, now: int, fetch) -> tuple[feed.Bars, dict | None]:
+    """The last ``history_bars + 2`` closed bars and the forming bar.
+
+    Closed bars are kept under ``d/bars``, so a tick asks the venue only for
+    what closed since the last one. The newest cached bar is fetched again and
+    must come back unchanged; if it does not, the whole history is refetched.
+    """
+    width = feed.WIDTH_MS[cad]
+    start = now - (history_bars + 2) * width
+    path = d / "bars" / f"{inst}_{cad}.npz"
+    bars = forming = None
+    if path.is_file():
+        with np.load(path) as z:
+            old = {k: z[k] for k in z.files}
+        if feed.size(old) and old["ts_ms"][-1] > start:
+            lo = int(old["ts_ms"][-1]) - width
+            new, forming = fetch(inst, cad, lo, now + width, now)
+            cols = _same_columns(old, new)
+            again = feed.size(new) and new["ts_ms"][0] == old["ts_ms"][-1] and all(new[k][0] == old[k][-1] for k in cols)
+            if again:
+                keep = old["ts_ms"] < new["ts_ms"][0]
+                bars = {k: np.concatenate([old[k][keep], new[k]]) for k in cols}
+    if bars is None:
+        bars, forming = fetch(inst, cad, start, now + width, now)
+    keep = bars["ts_ms"] > start
+    bars = {k: v[keep] for k, v in bars.items()}
+    if feed.size(bars):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.stem + ".tmp.npz")
+        np.savez(tmp, **bars)
+        os.replace(tmp, path)
+    return bars, forming
+
+
+def _due(saved: dict, keys: list[str], width: int, now: int) -> bool:
+    """Is there anything to do for these sleeves: a new one, a bar that has
+    closed since their last, or a decision not yet filled?"""
+    for k in keys:
+        s = saved["sleeves"].get(k)
+        if s is None or now >= s["last_ts"] + width or s["opened_ts"] < s["last_ts"]:
+            return True
+    return False
+
+
 def live_tick(book: dict, out: str = "runs/paper", now_ms: int | None = None, fetch=feed.binance) -> list[dict]:
     """Read the newest bars, close what closed, decide, and fill at the new open.
 
@@ -487,7 +536,9 @@ def live_tick(book: dict, out: str = "runs/paper", now_ms: int | None = None, fe
     for cad, sets in by.items():
         width = feed.WIDTH_MS[cad]
         for inst in book["instruments"]:
-            bars, forming = fetch(inst, cad, now - (W + 2) * width, now + width, now)
+            if not _due(saved, [f"{label}|{cad}|{inst}" for _, _, label in sets], width, now):
+                continue                                             # no bar of this timeframe has closed since the last tick
+            bars, forming = live_bars(d, inst, cad, W, now, fetch)
             n = feed.size(bars)
             if n == 0:
                 continue
