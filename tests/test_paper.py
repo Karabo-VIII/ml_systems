@@ -174,6 +174,22 @@ def test_book_loads_and_draws_its_slice_from_its_own_hash(tmp_path):
         _book(tmp_path, BOOK.replace("market: crypto", "market: fx"))
 
 
+def test_a_strategy_can_be_given_inline_without_a_book_file():
+    book = paper.book_from_specs(["{rule: roc, params: {n: 120}, cadence: time_4h}",
+                                  "{rule: sma_cross, params: {fast: 10, slow: 50}, cadence: time_15m, exits: [{kind: time_stop, bars: 24}]}"],
+                                 ["BTCUSDT", "ETHUSDT"])
+    assert book["id"].startswith("adhoc_") and len(book["id"]) == 16 and book["rate"] > 0
+    assert [s.id for s in book["strategies"]] == ["roc(120)|time_4h", "sma_cross(10,50)|time_15m|exit[time_stop(24)]"]
+    again = paper.book_from_specs(["{rule: roc, params: {n: 120}, cadence: time_4h}",
+                                   "{rule: sma_cross, params: {fast: 10, slow: 50}, cadence: time_15m, exits: [{kind: time_stop, bars: 24}]}"],
+                                  ["BTCUSDT", "ETHUSDT"])
+    assert again["id"] == book["id"]                              # the same content is the same book
+    assert paper.book_from_specs(["{rule: roc, params: {n: 60}, cadence: time_4h}"], ["BTCUSDT"])["id"] != book["id"]
+    with pytest.raises(ValueError):
+        paper.book_from_specs(["{rule: roc, params: {n: 60}, cadence: time_4h, gates: [{rule: price_sma, params: {n: 50}, open: true}]}"], ["BTCUSDT"])
+    assert paper.main(["status", "--spec", "{rule: roc, params: {n: 120}, cadence: time_4h}"]) == 2     # no instruments
+
+
 def test_live_ticks_do_what_the_replay_does(tmp_path):
     fine = make_bars(n=600)
     series = {"time_5m": fine, "time_15m": feed.aggregate(fine, 3 * W5)}

@@ -65,9 +65,16 @@ python -m strategy.paper live --book config/paper_book_live_demo.yaml
 python -m strategy.paper live --book config/paper_book_live_demo.yaml --loop
 python -m strategy.paper status --book config/paper_book_live_demo.yaml
 
+# No book file: any strategy, written inline as a spec, on any coins.
+python -m strategy.paper replay --spec "{rule: roc, params: {n: 120}, cadence: time_4h}" --instruments BTCUSDT ETHUSDT \
+    --source binance --start 2020-09-01 --end 2020-09-15
+python -m strategy.paper live --spec "{rule: roc, params: {n: 120}, cadence: time_4h}" --instruments BTCUSDT --loop
+
 # Compare the pipeline's bars with Binance's, bar for bar.
 python -m strategy.feed check --root data/u10 --assets BTCUSDT --cadences time_5m time_15m --start 2020-09-01 --end 2020-09-15
 ```
+
+A strategy given with `--spec` needs no file and no approval step: it is run as a book named `adhoc_` plus a hash of its content, so the same spec always resumes the same paper book. `--spec` takes several specs.
 
 A replay writes `sleeves.parquet`, `trades.parquet`, `decisions.parquet`, `bars.parquet` and `meta.json` under `runs/paper/<book id>/replay_<start>_<end>_<source>/`. Live paper trading keeps `state.json`, `ledger.jsonl` and a bar cache under `runs/paper/<book id>/live/`. None of it is tracked.
 

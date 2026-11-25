@@ -437,6 +437,10 @@ def main(argv: list[str] | None = None) -> int:
     if _git("status", "--porcelain", "--", str(decl_path)) and not args.dry_run:
         print(f"refusing to run: {decl_path} is not committed. Commit it first, or pass --dry-run.", file=sys.stderr)
         return 2
+    need = decl.get("requires_freeze")
+    if need and (not (repo_root() / need).is_file() or _git("status", "--porcelain", "--", need)):
+        print(f"refusing to read a sealed year: {need} must exist and be committed first.", file=sys.stderr)
+        return 2
     out_dir = repo_root() / args.out / (decl["id"] + ("_DRY" if args.dry_run else ""))
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()

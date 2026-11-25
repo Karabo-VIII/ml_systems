@@ -6,6 +6,11 @@
     python -m strategy.paper live --book <book> [--loop]
     python -m strategy.paper status --book <book>
 
+    # no book file: any one strategy, written inline as a spec
+    python -m strategy.paper replay --spec "{rule: roc, params: {n: 120}, cadence: time_4h}" \
+        --instruments BTCUSDT ETHUSDT --source binance --start 2020-09-01 --end 2020-09-15
+    python -m strategy.paper live --spec "{rule: roc, params: {n: 120}, cadence: time_4h}" --instruments BTCUSDT --loop
+
 A book is a yaml file: instruments, a side, and strategies written as specs
 (strategy/spec.py: a rule, its settings and a timeframe, with optional gates,
 hold rules and exits). Each strategy on each instrument is one *sleeve*
@@ -87,6 +92,25 @@ def load_book(path: Path) -> dict:
     costs = load_cost_model("crypto")
     book["rate"] = (costs.fee_bps + costs.slippage_bps + costs.half_spread_bps) / _BPS
     return book
+
+
+def book_from_specs(spec_texts: list[str], instruments: list[str], side: str = "long_flat") -> dict:
+    """A book made on the spot from specs written inline as yaml, so any one
+    strategy can be replayed or paper traded without a file. Its id is
+    ``adhoc_`` plus the first ten hex digits of the hash of its content."""
+    specs = [sp.from_dict(yaml.safe_load(t), side) for t in spec_texts]
+    if any(s.analysis_only for s in specs):
+        raise ValueError("a rolled gate is a placebo that reads the future and an open gate is a no-op; "
+                         "both are for analysis and cannot be replayed or traded")
+    if len({s.id for s in specs}) != len(specs):
+        raise ValueError("the same strategy is given twice")
+    body = json.dumps({"instruments": list(instruments), "side": side, "strategies": [s.to_dict() for s in specs]},
+                      sort_keys=True, separators=(",", ":"))
+    sha = hashlib.sha256(body.encode()).hexdigest()
+    costs = load_cost_model("crypto")
+    return {"id": "adhoc_" + sha[:10], "path": "(inline specs)", "sha256": sha, "market": "crypto", "side": side,
+            "history_bars": 3000, "instruments": list(instruments), "strategies": specs,
+            "rate": (costs.fee_bps + costs.slippage_bps + costs.half_spread_bps) / _BPS}
 
 
 def drawn_slice(book: dict) -> tuple[int, int]:
@@ -679,7 +703,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     rp = sub.add_parser("replay", help="walk a book through a past period, bar by bar")
-    rp.add_argument("--book", required=True)
+    rp.add_argument("--book")
     rp.add_argument("--source", choices=["gold", "binance"], help="default: the book's replay.source, else binance")
     rp.add_argument("--start", help="UTC day; default: the slice the book draws from its own hash")
     rp.add_argument("--end", help="UTC day, exclusive")
@@ -693,19 +717,32 @@ def main(argv: list[str] | None = None) -> int:
     nr.add_argument("--instrument", required=True)
     nr.add_argument("--limit", type=int, default=0)
     lv = sub.add_parser("live", help="paper trade the book on live Binance bars; no order is sent")
-    lv.add_argument("--book", required=True)
+    lv.add_argument("--book")
     lv.add_argument("--out", default="runs/paper")
     lv.add_argument("--loop", action="store_true", help="keep ticking after every bar close until interrupted")
     st = sub.add_parser("status", help="positions and paper results of a live book")
-    st.add_argument("--book", required=True)
+    st.add_argument("--book")
     st.add_argument("--out", default="runs/paper")
+    for q in (rp, lv, st):
+        q.add_argument("--spec", nargs="+", help="in place of --book: one or more strategies written inline as yaml specs")
+        q.add_argument("--instruments", nargs="+", help="with --spec: the coins to run them on")
     args = ap.parse_args(argv)
 
     if args.cmd == "narrate":
         print("\n".join(narrate(Path(args.run), args.strategy, args.cadence, args.instrument, args.limit)))
         return 0
 
-    book = load_book(Path(args.book))
+    if args.spec:
+        if not args.instruments:
+            print("--spec needs --instruments", file=sys.stderr)
+            return 2
+        book = book_from_specs(args.spec, args.instruments)
+        print(f"[book] {book['id']}: " + ", ".join(s.id for s in book["strategies"]) + " on " + " ".join(book["instruments"]), flush=True)
+    elif args.book:
+        book = load_book(Path(args.book))
+    else:
+        print("give --book <file>, or --spec <yaml> with --instruments", file=sys.stderr)
+        return 2
     if args.cmd == "status":
         print("\n".join(status_lines(book, args.out)))
         return 0
@@ -732,7 +769,7 @@ def main(argv: list[str] | None = None) -> int:
         if "slice_days" not in block:
             print("the book declares no replay slice: pass --start and --end", file=sys.stderr)
             return 2
-        dirty = _git("status", "--porcelain", "--", args.book)
+        dirty = _git("status", "--porcelain", "--", args.book) if args.book else "inline specs"
         if dirty:
             print(f"refusing to draw the slice: {args.book} is not committed ({dirty}). "
                   "The slice comes from the hash of the committed file.", file=sys.stderr)
