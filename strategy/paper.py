@@ -538,12 +538,19 @@ def _drop_unsaved_ledger_rows(ledger: Path, saved_ms: int | None) -> int:
     row stamped later than the saved state. Returns how many it dropped."""
     if not ledger.is_file():
         return 0
-    lines = ledger.read_text(encoding="utf-8").splitlines()
-    keep = [ln for ln in lines if ln.strip() and (saved_ms is not None and json.loads(ln).get("seen_ms", 0) <= saved_ms)]
+    lines = [ln for ln in ledger.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    if saved_ms is None:
+        if lines:                                # a ledger with no state: never guess, never erase
+            raise RuntimeError(f"{ledger} exists without state.json. Move both files away to start a book again.")
+        return 0
+    keep = [ln for ln in lines if json.loads(ln).get("seen_ms", 0) <= saved_ms]
     if len(keep) == len(lines):
         return 0
     tmp = ledger.with_name(ledger.name + ".tmp")
-    tmp.write_text("".join(ln + "\n" for ln in keep), encoding="utf-8")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("".join(ln + "\n" for ln in keep))
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, ledger)
     return len(lines) - len(keep)
 
@@ -572,7 +579,8 @@ def live_tick(book: dict, out: str = "runs/paper", now_ms: int | None = None, fe
     saved = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {"sleeves": {}}
     _drop_unsaved_ledger_rows(d / "ledger.jsonl", saved.get("updated_ms"))
     if saved.get("book_sha256") not in (None, book["sha256"]):
-        raise RuntimeError(f"{state_path} belongs to another version of this book; move it away to start again")
+        raise RuntimeError(f"{state_path} belongs to another version of this book; "
+                           "move state.json and ledger.jsonl away to start again")
     now = feed.binance_now_ms() if now_ms is None else int(now_ms)
     W = int(book["history_bars"])
     events: list[dict] = []

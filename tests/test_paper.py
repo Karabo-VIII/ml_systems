@@ -215,6 +215,11 @@ def test_live_ticks_do_what_the_replay_does(tmp_path):
         f.write(json.dumps({"seen_ms": state["updated_ms"] + 1, "event": "fill", "ghost": True}) + "\n")
     assert paper.live_tick(book, out, now_ms=state["updated_ms"], fetch=fetch) == []
     assert ledger.read_text(encoding="utf-8").splitlines() == rows
+    # a ledger whose state file was moved away is never erased: the tick refuses
+    (tmp_path / "runs" / "test_book" / "live" / "state.json").rename(tmp_path / "state_moved.json")
+    with pytest.raises(RuntimeError, match="without state.json"):
+        paper.live_tick(book, out, now_ms=state["updated_ms"] + 300_000, fetch=fetch)
+    assert ledger.read_text(encoding="utf-8").splitlines() == rows
     lines = paper.status_lines(book, out)
     assert "4 sleeves" in lines[0] and "book wealth" in lines[-1]
     for e in events:
