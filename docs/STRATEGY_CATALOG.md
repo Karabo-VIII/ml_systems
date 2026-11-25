@@ -6,7 +6,7 @@ Every strategy family this project knows about, in one list: what the rule is, w
 
 Written 2026-11-25. Companion to `docs/STRATEGY_LAYER.md` (the engine and the first three strategies).
 
-**Status: inventory only.** Nothing in this catalog has been tested on the new pipeline, and nothing will be until the methodology in section 6 is agreed.
+**Status.** Layer 1 (naive indicator rules) has been run on the new pipeline for crypto, calendar 2020: 67 rules, 80 settings, nine timeframes. The method is `docs/STRATEGY_STATIC_METHOD.md` and the results are `docs/STRATEGY_STATIC_2020.md`. FX is declared (`config/strategy_static_2020_fx.yaml`) and waits for certified FX data. Every other layer in this catalog is still inventory only. The "Prior" columns below are the older projects' numbers, not these results.
 
 ## 0. The whole table at a glance, by layer
 

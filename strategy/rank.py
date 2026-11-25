@@ -563,6 +563,68 @@ def market_section(t: dict, decl: dict) -> str:
     return "\n".join(L)
 
 
+def robustness_section(decl_path: Path, decl: dict, t: dict, out: str) -> str:
+    """Two descriptions of the validated list, made after the sealed read:
+    the same rules with nearby settings, and the same strategies at double
+    costs. Neither selects anything. Empty when the runs do not exist."""
+    side = t["side"]
+    val = t["w"].filter(pl.col("validated")).sort("rank")
+    if val.height == 0:
+        return ""
+    nb_path = decl_path.with_name(decl_path.stem + "_neighbours.yaml")
+    nb_rows, pairs = {}, {}
+    if nb_path.is_file():
+        nb_decl, _ = load_declaration(nb_path)
+        d = census_dir(nb_decl, t["market"], "reveal", out)
+        if (d / "strategies.parquet").is_file():
+            nb = wide(pl.read_parquet(d / "strategies.parquet"), side, ["disc", "sealed", "year"])
+            nb_rows = {r["strategy"]: r for r in nb.iter_rows(named=True)}
+            pairs = nb_decl.get("neighbours", {})
+    cost_rows = {}
+    d2 = census_dir(decl, t["market"], "reveal_cost2x", out)
+    if (d2 / "strategies.parquet").is_file():
+        c2 = wide(pl.read_parquet(d2 / "strategies.parquet"), side, ["disc", "sealed", "year"])
+        cost_rows = {r["strategy"]: r for r in c2.iter_rows(named=True)}
+    if not nb_rows and not cost_rows:
+        return ""
+
+    def cell(r: dict | None, with_p: bool = True) -> str:
+        if r is None:
+            return "-"
+        txt = f"{_x(r['book_wealth_disc'])} / {_x(r['book_wealth_sealed'])}"
+        return txt + (f" ({_x(r['p_pooled_sealed'], 2)})" if with_p else "")
+
+    rows, both_ok, cost_ok, n_nb, n_cost = [], 0, 0, 0, 0
+    for r in val.iter_rows(named=True):
+        cad = r["cadence"]
+        lo_hi = [nb_rows.get(f"{lab}|{cad}") for lab in pairs.get(r["strategy"], [])]
+        while len(lo_hi) < 2:
+            lo_hi.append(None)
+        c2r = cost_rows.get(r["strategy"])
+        if all(x is not None for x in lo_hi):
+            n_nb += 1
+            both_ok += int(all(x["book_wealth_disc"] > 1.0 and x["book_wealth_sealed"] > 1.0 for x in lo_hi))
+        if c2r is not None:
+            n_cost += 1
+            cost_ok += int(c2r["book_wealth_disc"] > 1.0 and c2r["book_wealth_sealed"] > 1.0)
+        rows.append([str(r["rank"]), _name(r), cell(r), cell(lo_hi[0]), cell(lo_hi[1]), cell(c2r, with_p=False),
+                     _x(c2r["book_wealth_year"]) if c2r else "-"])
+    L = ["### How sturdy the validated strategies are\n",
+         "Two checks made after the sealed read. They describe the validated list; they did not choose it. "
+         "Each cell is wealth on discovery / wealth on sealed, with the sealed p in brackets.\n",
+         "- **Nearby settings.** The same rule with every length 25% shorter and 25% longer, at the same timeframe. "
+         "A result that belongs to the rule should survive this; a lucky setting should not.",
+         "- **Double costs.** The same strategy with every cost doubled (24 bps a side in place of 12).\n",
+         _table(["Rank", "Strategy", "As declared", "25% shorter", "25% longer", "At double costs", "Double costs, all scored days"], rows),
+         ""]
+    if n_nb:
+        L.append(f"Both neighbours profitable in discovery and on the sealed months: {both_ok} of {n_nb}.")
+    if n_cost:
+        L.append(f"Still profitable in discovery and on the sealed months at double costs: {cost_ok} of {n_cost}.")
+    L.append("")
+    return chr(10).join(L)
+
+
 def report(decl_paths: list[Path], out: str) -> int:
     """Write the results document from every declaration that has a sealed
     read. A declaration contributes one section per market it scored."""
@@ -580,6 +642,8 @@ def report(decl_paths: list[Path], out: str) -> int:
     done = []
     for decl_path in decl_paths:
         decl, _ = load_declaration(decl_path)
+        if "parent" in decl:
+            continue            # a robustness declaration: reported under its parent
         for m in ("crypto", "fx"):
             if m not in decl["scope"]:
                 continue
@@ -588,6 +652,9 @@ def report(decl_paths: list[Path], out: str) -> int:
             except FileNotFoundError:
                 continue
             parts.append(market_section(t, decl))
+            extra = robustness_section(Path(decl_path), decl, t, out)
+            if extra:
+                parts.append(extra)
             done.append(f"{decl['id']}/{m}")
     if not done:
         print("no reveal census found for any declaration", file=sys.stderr)

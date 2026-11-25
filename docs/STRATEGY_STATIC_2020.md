@@ -290,3 +290,33 @@ Each book holds its member strategies in equal weight. Membership was fixed from
 | 6h | 80 | 62 | 3 | 1.27 | 1.12 |
 | 8h | 80 | 66 | 10 | 1.46 | 1.21 |
 | 1d | 74 | 60 | 7 | 1.57 | 1.02 |
+
+### How sturdy the validated strategies are
+
+Two checks made after the sealed read. They describe the validated list; they did not choose it. Each cell is wealth on discovery / wealth on sealed, with the sealed p in brackets.
+
+- **Nearby settings.** The same rule with every length 25% shorter and 25% longer, at the same timeframe. A result that belongs to the rule should survive this; a lucky setting should not.
+- **Double costs.** The same strategy with every cost doubled (24 bps a side in place of 12).
+
+| Rank | Strategy | As declared | 25% shorter | 25% longer | At double costs | Double costs, all scored days |
+|---|---|---|---|---|---|---|
+| 2 | `linreg_slope(50)` 30m | 2.56 / 1.05 (0.06) | 2.77 / 0.98 (0.08) | 2.03 / 0.81 (0.44) | 2.04 / 0.93 | 1.90 |
+| 5 | `roc(60)` 8h | 2.52 / 1.12 (0.03) | 2.57 / 1.05 (0.07) | 2.58 / 1.05 (0.07) | 2.46 / 1.10 | 2.70 |
+| 7 | `trix(15)` 1h | 2.48 / 1.07 (0.06) | 2.35 / 0.94 (0.18) | 2.23 / 1.08 (0.05) | 2.18 / 1.00 | 2.18 |
+| 8 | `sma_cross(10,50)` 1h | 2.46 / 1.03 (0.09) | 2.13 / 0.87 (0.29) | 2.40 / 1.10 (0.04) | 2.13 / 0.95 | 2.03 |
+| 9 | `roc(120)` 4h | 2.46 / 1.12 (0.04) | 2.43 / 1.00 (0.14) | 2.46 / 1.03 (0.09) | 2.36 / 1.10 | 2.60 |
+| 18 | `vwma_cross(20,100)` 8h | 2.37 / 1.03 (0.09) | 2.61 / 1.02 (0.15) | 2.04 / 1.06 (0.09) | 2.35 / 1.02 | 2.40 |
+| 20 | `triple_ma(20,50,200)` 30m | 2.32 / 1.10 (0.06) | 1.45 / 1.00 (0.11) | 2.21 / 1.02 (0.19) | 1.95 / 1.02 | 2.00 |
+| 28 | `kst(10,15,20,30,10,10,10,15,9)` 1h | 2.16 / 1.17 (0.02) | 1.73 / 0.77 (0.33) | 2.46 / 1.09 (0.04) | 1.62 / 1.01 | 1.65 |
+| 30 | `hma_cross(21,55)` 1h | 2.14 / 1.27 (0.01) | 1.46 / 0.68 (0.54) | 2.57 / 1.19 (0.02) | 1.60 / 1.10 | 1.77 |
+| 38 | `dema_cross(21,55)` 30m | 1.95 / 1.01 (0.06) | 1.27 / 0.90 (0.09) | 2.46 / 1.05 (0.06) | 1.40 / 0.85 | 1.19 |
+| 40 | `elder_ray(13)` 6h | 1.92 / 1.12 (0.07) | 1.63 / 1.13 (0.05) | 2.06 / 1.03 (0.16) | 1.66 / 1.06 | 1.76 |
+| 56 | `squeeze_break(20,2,120,10)` 6h | 1.62 / 1.10 (0.09) | 1.51 / 1.04 (0.22) | 1.43 / 0.98 (0.39) | 1.58 / 1.09 | 1.72 |
+| 58 | `cvd_trend(50)` 2h | 1.60 / 1.07 (0.07) | 1.66 / 1.00 (0.14) | 1.61 / 1.13 (0.03) | 1.44 / 1.03 | 1.48 |
+| 62 | `taker_ratio(14)` 6h | 1.54 / 1.05 (0.10) | 1.59 / 0.98 (0.21) | 1.49 / 1.07 (0.07) | 1.41 / 1.01 | 1.43 |
+| 63 | `taker_ratio(14)` 8h | 1.53 / 1.06 (0.09) | 1.59 / 1.08 (0.06) | 1.61 / 1.03 (0.14) | 1.44 / 1.03 | 1.48 |
+| 66 | `taker_ratio(14)` 4h | 1.47 / 1.04 (0.05) | 1.59 / 1.00 (0.07) | 1.40 / 1.01 (0.11) | 1.28 / 0.98 | 1.25 |
+| 71 | `rsi2_pullback(200,2,10,5)` 1h | 1.16 / 1.01 (0.06) | 1.13 / 1.04 (0.02) | 1.12 / 0.98 (0.12) | 0.87 / 0.92 | 0.81 |
+
+Both neighbours profitable in discovery and on the sealed months: 6 of 17.
+Still profitable in discovery and on the sealed months at double costs: 12 of 17.
