@@ -19,6 +19,12 @@ are sealed, and the specs, given as one of
 The file must be committed before a run. A sealed period is scored only with
 ``--unseal <period>`` and a committed freeze file.
 
+Two conventions to know. The shift test of a period slides the strategy's
+position path inside that period only (from its first defined bar), never
+across a period boundary. And a book compounds the equal-weight mean of its
+coins' bar returns, which amounts to rebalancing to equal weight every bar;
+that rebalancing is not charged.
+
 Outputs under ``runs/surface/<id>/``: ``cells.parquet`` (spec x instrument x
 period), ``strategies.parquet`` (the equal-weight book per spec x period),
 ``daily.parquet`` (book return per spec and day) and ``meta.json``.
@@ -70,6 +76,9 @@ def scale_params(params: dict, m: float) -> dict:
 def specs_of(decl: dict) -> list[sp.Spec]:
     """The declared specs, in a fixed order, without duplicates."""
     block = decl["specs"]
+    if "same_as" in block:                                   # exactly the specs of another declaration
+        other, _ = load_declaration(repo_root() / block["same_as"])
+        return specs_of(other)
     side = decl.get("side", "long_flat")
     cadences = decl["cadences"]
     out: list[sp.Spec] = []
@@ -224,12 +233,15 @@ def run_spec(uni: Universe, decl: dict, periods: dict[str, tuple[int, int]], spe
             pval = float("nan")
             S = None
             if with_null and elig and x["valid"].any():
-                first = int(np.argmax(x["valid"]))
-                seg = nulls.fast_len(a.n - first) if a.n - first >= 64 else 0
+                # the position path slides inside this period only, from its first defined bar
+                ts = a.bars["ts_ms"]
+                lo = max(int(np.argmax(x["valid"])), int(np.searchsorted(ts, periods[p][0], side="right")))
+                hi = int(np.searchsorted(ts, periods[p][1], side="right"))
+                seg = nulls.fast_len(hi - lo) if hi - lo >= 64 else 0
                 if seg:
-                    s0 = a.n - seg
-                    y, k = nulls.window_terms(a.intra[s0:], a.gap[s0:], a.rate[s0:], w[s0:])
-                    S = nulls.shift_sums(x["held"][s0:], y, k)
+                    s0 = hi - seg
+                    y, k = nulls.window_terms(a.intra[s0:hi], a.gap[s0:hi], a.rate[s0:hi], w[s0:hi])
+                    S = nulls.shift_sums(x["held"][s0:hi], y, k)
                     pval = nulls.p_value(S)[0]
             wealth = float(np.prod(1.0 + r)) if r.size else 1.0
             out["cells"].append({

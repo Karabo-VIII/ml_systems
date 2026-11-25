@@ -25,6 +25,7 @@ How the parts combine, in this order, on bars that have closed:
 3. A gate is another rule, read on its own series. Its value at a bar is its
    reading at the last gate bar that closed at or before that bar's close
    (the as-of rule of this tree). The strategy is on only while every gate is.
+   While a gate is still warming up the bar is not just off but invalid.
 4. ``hold`` reshapes the trades: a minimum time in, and a wait after an exit.
 5. A *trade* is an unbroken run of "on". An exit ends the trade early. After
    an exit the strategy stays out until the condition has gone off and come
@@ -135,7 +136,8 @@ class Spec:
 
     @property
     def sha(self) -> str:
-        """sha256 of the canonical form (sorted keys), for registries."""
+        """sha256 of ``json.dumps(to_dict(), sort_keys=True, separators=(",", ":"))``:
+        sorted keys and the compact separators. Other separators give another hash."""
         import hashlib
         import json
         return hashlib.sha256(json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":")).encode()).hexdigest()

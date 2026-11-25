@@ -207,6 +207,14 @@ def test_live_ticks_do_what_the_replay_does(tmp_path):
         assert got["held"] == ref.held and got["target"] == ref.target
         assert got["wealth"] == pytest.approx(ref.wealth, rel=1e-9)
     assert any(e.get("late") for e in events) and any(e["event"] == "start" for e in events)
+    # a tick that died after writing its ledger rows and before saving its state leaves rows the state does not know
+    ledger = tmp_path / "runs" / "test_book" / "live" / "ledger.jsonl"
+    rows = ledger.read_text(encoding="utf-8").splitlines()
+    assert len(rows) == len(events) and len({r for r in rows}) == len(rows)
+    with open(ledger, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"seen_ms": state["updated_ms"] + 1, "event": "fill", "ghost": True}) + "\n")
+    assert paper.live_tick(book, out, now_ms=state["updated_ms"], fetch=fetch) == []
+    assert ledger.read_text(encoding="utf-8").splitlines() == rows
     lines = paper.status_lines(book, out)
     assert "4 sleeves" in lines[0] and "book wealth" in lines[-1]
     for e in events:

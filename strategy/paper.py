@@ -531,6 +531,23 @@ def live_bars(d: Path, inst: str, cad: str, history_bars: int, now: int, fetch) 
     return bars, forming
 
 
+def _drop_unsaved_ledger_rows(ledger: Path, saved_ms: int | None) -> int:
+    """The ledger is appended before the state is saved. If a tick died in
+    between, its rows are in the ledger but the state does not know them, and
+    the next tick would write them again. So a tick first drops every ledger
+    row stamped later than the saved state. Returns how many it dropped."""
+    if not ledger.is_file():
+        return 0
+    lines = ledger.read_text(encoding="utf-8").splitlines()
+    keep = [ln for ln in lines if ln.strip() and (saved_ms is not None and json.loads(ln).get("seen_ms", 0) <= saved_ms)]
+    if len(keep) == len(lines):
+        return 0
+    tmp = ledger.with_name(ledger.name + ".tmp")
+    tmp.write_text("".join(ln + "\n" for ln in keep), encoding="utf-8")
+    os.replace(tmp, ledger)
+    return len(lines) - len(keep)
+
+
 def _due(saved: dict, keys: list[str], width: int, now: int) -> bool:
     """Is there anything to do for these sleeves: a new one, a bar that has
     closed since their last, or a decision not yet filled?"""
@@ -553,6 +570,7 @@ def live_tick(book: dict, out: str = "runs/paper", now_ms: int | None = None, fe
     d.mkdir(parents=True, exist_ok=True)
     state_path = d / "state.json"
     saved = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {"sleeves": {}}
+    _drop_unsaved_ledger_rows(d / "ledger.jsonl", saved.get("updated_ms"))
     if saved.get("book_sha256") not in (None, book["sha256"]):
         raise RuntimeError(f"{state_path} belongs to another version of this book; move it away to start again")
     now = feed.binance_now_ms() if now_ms is None else int(now_ms)
@@ -608,7 +626,7 @@ def live_tick(book: dict, out: str = "runs/paper", now_ms: int | None = None, fe
     saved.setdefault("started_utc", feed.iso(now))
     with open(d / "ledger.jsonl", "a", encoding="utf-8") as f:
         for e in events:
-            f.write(json.dumps({"seen_utc": feed.iso(now), **e}) + "\n")
+            f.write(json.dumps({"seen_utc": feed.iso(now), "seen_ms": now, **e}) + "\n")
     _atomic_json(state_path, saved)
     return events
 
