@@ -143,6 +143,9 @@ def build_parser() -> argparse.ArgumentParser:
     imp.add_argument("--universe", default=None, help="fx: majors")
     imp.add_argument("--data-root", type=Path, default=None)
     imp.add_argument("--force", action="store_true", help="replace hours already in bronze")
+    imp.add_argument("--histdata-clock-fix", action="store_true",
+                     help="also import HistData.com days, their timestamps moved back one hour during European "
+                          "summer time (tick-identical to Dukascopy after the move, on the 2020 samples)")
     return p
 
 
@@ -222,7 +225,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         worst = 0
         for pair in pairs:
-            counts = import_fx_ticks(root, args.source, pair, args.start, args.end, force=args.force)
+            counts = import_fx_ticks(root, args.source, pair, args.start, args.end, force=args.force,
+                                     histdata_clock_fix=args.histdata_clock_fix)
             print(f"[import-fx] {pair} " + " ".join(f"{k}={v}" for k, v in counts.items()))
             if counts["hours_left"] or counts["rejected_days"]:
                 worst = 1
