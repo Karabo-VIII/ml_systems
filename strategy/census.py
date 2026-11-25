@@ -45,7 +45,7 @@ DAY_MS = 86_400_000
 _BPS = 1e4
 _LOAD_COLS = [
     "ts_ms", "ts_open_ms", "open", "high", "low", "close", "volume",
-    "buy_volume", "sell_volume", "spread_mean", "bid_close", "ask_close",
+    "buy_volume", "sell_volume", "spread_mean", "bid_close", "ask_close", "carry_pct",
 ]
 _RULE_COLS = ["open", "high", "low", "close", "volume", "buy_volume", "sell_volume"]
 SIDES = ("long_flat", "long_short")
@@ -212,7 +212,38 @@ def leg_masks(ts_ms: np.ndarray, pivot_ts: np.ndarray, pivot_kind: np.ndarray) -
     return up, down
 
 
-def _frame(root: Path, asset: str, bar_type: str, window: tuple[int, int]) -> pl.DataFrame | None:
+def opens_at_weekend(ts_open_ms: np.ndarray) -> np.ndarray:
+    """True for a bar that opens on a Saturday or a Sunday, UTC."""
+    weekday = (np.asarray(ts_open_ms, dtype=np.int64) // DAY_MS + 3) % 7   # Monday = 0
+    return weekday >= 5
+
+
+def carry_accrual(carry_pct: np.ndarray, ts_ms: np.ndarray, ts_open_ms: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Interest earned by one unit long, split the way the engine splits a bar.
+
+    ``carry_pct`` is the yearly rate difference, base minus quote, in percent.
+    The first part accrues over the gap from the prior close to this open
+    (earned at the position held across the gap, so the days of a weekend go
+    to the pre-weekend position). The second accrues over the bar itself. A
+    missing rate accrues nothing. Bar 0 has no gap.
+    """
+    c = np.nan_to_num(np.asarray(carry_pct, dtype=np.float64), nan=0.0) / 100.0 / 365.0
+    ts = np.asarray(ts_ms, dtype=np.int64)
+    to = np.asarray(ts_open_ms, dtype=np.int64)
+    gap_days = np.zeros(ts.size)
+    gap_days[1:] = np.maximum(to[1:] - ts[:-1], 0) / DAY_MS
+    bar_days = np.maximum(ts - to, 0) / DAY_MS
+    bar_days[0] = 0.0
+    return c * gap_days, c * bar_days
+
+
+def market_options(decl: dict, market: str) -> dict:
+    scope = decl["scope"][market]
+    return {"drop_weekend_opens": bool(scope.get("drop_weekend_opens", False)),
+            "carry_column": scope.get("carry_column")}
+
+
+def _frame(root: Path, asset: str, bar_type: str, window: tuple[int, int], opts: dict | None = None) -> pl.DataFrame | None:
     have: set[str] = set()
     for part in sorted(gold_dir(root, bar_type).glob(f"{canonical_instrument(asset)}_*.parquet")):
         have |= set(pl.read_parquet_schema(part))
@@ -222,20 +253,31 @@ def _frame(root: Path, asset: str, bar_type: str, window: tuple[int, int]) -> pl
         return None
     df = df.filter((pl.col("ts_ms") > window[0]) & (pl.col("ts_ms") <= window[1])).sort("ts_ms")
     df = df.filter(pl.all_horizontal(pl.col(c).is_not_null() for c in ("open", "high", "low", "close")))
+    if opts and opts.get("drop_weekend_opens") and df.height:
+        df = df.filter(pl.Series(~opens_at_weekend(df["ts_open_ms"].to_numpy())))
     return df if df.height else None
 
 
-def make_asset(name: str, bars: dict, rate: np.ndarray) -> Asset:
-    """Build the per-instrument arrays from bars and a per-bar cost rate."""
+def make_asset(name: str, bars: dict, rate: np.ndarray, carry_pct: np.ndarray | None = None) -> Asset:
+    """Build the per-instrument arrays from bars and a per-bar cost rate.
+
+    With ``carry_pct`` the interest accrual is folded into the gap and
+    intrabar returns, so wealth, buy and hold, and the shift test all carry it.
+    """
     gap, intra = accounting_arrays(bars["open"], bars["close"])
+    if carry_pct is not None:
+        add_gap, add_intra = carry_accrual(carry_pct, bars["ts_ms"], bars["ts_open_ms"])
+        gap = gap + add_gap
+        intra = intra + add_intra
     month, dom, day = calendar_parts(bars["ts_ms"])
     n = bars["close"].size
     return Asset(name, bars, n, gap, intra, np.broadcast_to(np.asarray(rate, dtype=np.float64), (n,)).copy(),
                  gap + intra, month, dom, day)
 
 
-def load_asset(root: Path, asset: str, bar_type: str, window: tuple[int, int], market: str) -> Asset | None:
-    df = _frame(root, asset, bar_type, window)
+def load_asset(root: Path, asset: str, bar_type: str, window: tuple[int, int], market: str,
+               opts: dict | None = None) -> Asset | None:
+    df = _frame(root, asset, bar_type, window, opts)
     if df is None:
         return None
     bars: dict = {
@@ -247,7 +289,13 @@ def load_asset(root: Path, asset: str, bar_type: str, window: tuple[int, int], m
             bars[c] = np.asarray(df[c].to_numpy(), dtype=np.float64)
     costs = load_cost_model(market)
     half = _half_spread_frac(df, bars["open"], costs.half_spread_bps)
-    return make_asset(asset, bars, (costs.fee_bps + costs.slippage_bps) / _BPS + half)
+    carry = None
+    col = (opts or {}).get("carry_column")
+    if col:
+        if col not in df.columns:
+            raise KeyError(f"{asset} {bar_type}: the declaration asks for carry from {col}, which gold does not have")
+        carry = np.asarray(df[col].to_numpy(), dtype=np.float64)
+    return make_asset(asset, bars, (costs.fee_bps + costs.slippage_bps) / _BPS + half, carry)
 
 
 def window_ms(decl: dict) -> tuple[int, int]:
@@ -279,15 +327,16 @@ def make_context(assets: list[Asset], refs: dict[str, tuple[np.ndarray, np.ndarr
 def load_cadence(decl: dict, market: str, bar_type: str, root: Path) -> dict:
     """Everything one cadence needs, read from gold."""
     scope = decl["scope"][market]
+    opts = market_options(decl, market)
     win = window_ms(decl)
     assets: list[Asset] = []
     refs: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     for name in scope["instruments"]:
-        a = load_asset(root, name, bar_type, win, market)
+        a = load_asset(root, name, bar_type, win, market, opts)
         if a is None:
             continue
         assets.append(a)
-        ref = _frame(root, name, "time_1h", win)
+        ref = _frame(root, name, "time_1h", win, opts)
         if ref is not None:
             refs[name] = (ref["ts_ms"].to_numpy().astype(np.int64), np.asarray(ref["close"].to_numpy(), dtype=np.float64))
     if not assets:
@@ -535,7 +584,7 @@ def effective_instruments(decl: dict, market: str, root: Path) -> float:
     emb = int(decl["windows"]["embargo_days"])
     series = {}
     for name in scope["instruments"]:
-        a = load_asset(root, name, "time_1d", window_ms(decl), market)
+        a = load_asset(root, name, "time_1d", window_ms(decl), market, market_options(decl, market))
         if a is not None:
             keep = np.isin(a.month, months) & (a.dom > emb)
             series[name] = dict(zip(a.day[keep].tolist(), a.bh[keep].tolist()))
@@ -549,6 +598,24 @@ def effective_instruments(decl: dict, market: str, root: Path) -> float:
     x = np.array([[full[k][d] for d in days] for k in full])
     lam = np.linalg.eigvalsh(np.corrcoef(x))
     return float(lam.sum() ** 2 / (lam ** 2).sum())
+
+
+def data_notes(decl: dict, market: str, root: Path) -> dict:
+    """Per instrument, on hourly bars: bars removed by the weekend rule and
+    bars whose carry rate was missing (those accrue nothing)."""
+    opts = market_options(decl, market)
+    out = {}
+    for name in decl["scope"][market]["instruments"]:
+        raw = _frame(root, name, "time_1h", window_ms(decl), None)
+        if raw is None:
+            continue
+        kept = raw.filter(pl.Series(~opens_at_weekend(raw["ts_open_ms"].to_numpy()))) if opts["drop_weekend_opens"] else raw
+        note = {"hourly_bars": raw.height, "dropped_weekend_opens": raw.height - kept.height}
+        col = opts["carry_column"]
+        if col and col in kept.columns:
+            note["carry_missing_bars"] = int(kept[col].is_null().sum()) + int(kept[col].fill_null(0.0).is_nan().sum())
+        out[name] = note
+    return out
 
 
 def _workers_for(n_bars: int, n_assets: int, max_workers: int, budget_gb: float) -> int:
@@ -601,7 +668,8 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # causality gate on real bars, before any return is computed
-    gate_asset = load_asset(data_root, scope["instruments"][0], "time_1h", window_ms(decl), args.market)
+    opts = market_options(decl, args.market)
+    gate_asset = load_asset(data_root, scope["instruments"][0], "time_1h", window_ms(decl), args.market, opts)
     if gate_asset is None:
         print(f"no time_1h gold for {scope['instruments'][0]} under {data_root}", file=sys.stderr)
         return 2
@@ -614,7 +682,7 @@ def main(argv: list[str] | None = None) -> int:
     tables = {"cells": [], "strategies": [], "months": [], "daily": []}
     t_start = time.time()
     for bt in cadences:
-        probe = load_asset(data_root, scope["instruments"][0], bt, window_ms(decl), args.market)
+        probe = load_asset(data_root, scope["instruments"][0], bt, window_ms(decl), args.market, opts)
         n_bars = probe.n if probe else 0
         workers = _workers_for(n_bars, len(scope["instruments"]), args.workers, args.memory_gb)
         t0 = time.time()
@@ -635,6 +703,8 @@ def main(argv: list[str] | None = None) -> int:
         "data_root": str(data_root.relative_to(root_dir)).replace("\\", "/") if data_root.is_relative_to(root_dir) else str(data_root),
         "inputs_sha256": inputs_digest(data_root, cadences, scope["instruments"]),
         "effective_instruments": effective_instruments(decl, args.market, data_root),
+        "market_options": opts,
+        "data_notes": data_notes(decl, args.market, data_root),
         "cadences": cadences, "n_settings": len(settings),
         "n_strategies": len(settings) * len(cadences),
         "windows_scored": sorted(window_groups(decl, args.mode)),

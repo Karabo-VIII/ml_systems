@@ -100,6 +100,19 @@ An indicator has more than one published form. These are the forms used here. A 
 | Fill and cost | Decision at the close of bar t, fill at the open of bar t+1; the gap from prior close to this open is earned at the old position, the bar itself at the new one; cost on every unit of position change, on the fill bar |
 | Calendar | UTC. A bar belongs to the day and month it covered, so a bar that closes at midnight belongs to the day before |
 
+## What differs for FX
+
+The rules, settings, windows, shift test and pass marks are the same. Four things are handled differently, all fixed in `config/strategy_static_2020_fx.yaml` before any FX number was seen.
+
+| Item | Handling | Why |
+|---|---|---|
+| Side | Long-short is the ranked side | A currency pair has no natural long side |
+| Sunday bars | A bar that opens on a Saturday or Sunday (UTC) is removed at every timeframe | FX reopens on Sunday evening with a 2 to 3 hour stub bar and very wide spreads. Without it the week starts Monday 00:00 UTC and a 20-bar daily rule sees five bars a week. The Sunday-evening move is still counted, inside the weekend gap, at the position held over the weekend. |
+| Carry | Interest accrues on a held position: position times the policy-rate difference (base minus quote) times elapsed days over 365 | A position held overnight earns or pays it. It is folded into the same returns the accounting and the shift test use. It is a proxy: a broker's swap rate adds a markup. |
+| Costs and volume | The recorded spread of the fill bar plus the fee; volume rules run on tick counts; the two rules that need a buy/sell split are left out | FX has quotes, not traded volume |
+
+After the change that added the weekend rule and carry, the crypto discovery census was run again and every output table was identical to the committed run, row for row.
+
 ## Reading the luck checks
 
 | Check | Good sign |
@@ -133,7 +146,7 @@ python -m strategy.census --declaration config/strategy_static_2020.yaml --marke
     --freeze config/static_2020_v1_crypto_freeze.yaml
 
 # 4. write the results document
-python -m strategy.rank report --declaration config/strategy_static_2020.yaml
+python -m strategy.rank report --declaration config/strategy_static_2020.yaml config/strategy_static_2020_fx.yaml
 ```
 
 Outputs land in `runs/strategy/<id>/<market>/<mode>/` (not tracked): one row per strategy, side, instrument and window in `cells.parquet`; the pooled book in `strategies.parquet`; monthly and daily book returns; and `meta.json` with the commit, the declaration hash and a hash of every input file. Given the same commit and the same inputs, the numbers are reproduced exactly.

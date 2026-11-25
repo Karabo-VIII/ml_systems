@@ -48,7 +48,7 @@ def _census(tmp: Path, decl: dict, sha: str, mode: str, freeze_sha: str | None) 
     for k, name in (("cells", "cells"), ("strategies", "strategies"), ("months", "months"), ("daily", "book_daily")):
         pl.DataFrame(tables[k], infer_schema_length=None).write_parquet(d / f"{name}.parquet")
     (d / "meta.json").write_text(json.dumps({
-        "declaration_sha256": sha, "git_commit": "0" * 40, "inputs_sha256": "1" * 64, "finished_utc": "x",
+        "declaration": "config/strategy_static_2020.yaml", "declaration_sha256": sha, "git_commit": "0" * 40, "inputs_sha256": "1" * 64, "finished_utc": "x",
         "n_strategies": len(picks), "effective_instruments": 6.0, "freeze_sha256": freeze_sha}))
 
 
@@ -73,7 +73,7 @@ def test_freeze_then_verdict_then_report(tmp_path, monkeypatch):
     assert t["base"]["eligible"] == 5 and t["base"]["validated"] <= t["base"]["frozen"]
     assert set(t["w"].columns) >= {"book_wealth_sealed", "p_pooled_sealed", "validated", "book_wealth_c3"}
 
-    assert rank.report(DECLARATION, "runs/strategy", ["crypto", "fx"]) == 0
+    assert rank.report([DECLARATION], "runs/strategy") == 0
     text = (tmp_path / "docs" / "STRATEGY_STATIC_2020.md").read_text(encoding="utf-8")
     for heading in ("### Headline", "### By timeframe", "### The validated strategies", "### Controls",
                     "### How much of this could be luck", "### The same list on a contiguous split", "### Books of several strategies"):

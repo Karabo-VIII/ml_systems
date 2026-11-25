@@ -200,3 +200,35 @@ def test_warmup_cannot_pass_as_skill():
     p_defined_bars, _, _ = nulls.p_value(nulls.shift_sums(held[s0:], y2, k2))
     assert p_whole_year < 0.05, "shifting over the whole year rewards the warm-up"
     assert p_defined_bars > 0.05, "shifting inside the defined bars does not"
+
+
+def test_weekend_opens_are_saturday_and_sunday_utc():
+    stamp = lambda s: np.datetime64(s, "ms").astype(np.int64)
+    opens = np.array([stamp(s) for s in (
+        "2020-01-03T21:00",   # Friday
+        "2020-01-04T00:00",   # Saturday
+        "2020-01-05T22:00",   # Sunday, the reopen
+        "2020-01-05T23:59",   # Sunday, last minute
+        "2020-01-06T00:00",   # Monday
+    )])
+    assert census.opens_at_weekend(opens).tolist() == [False, True, True, True, False]
+
+
+def test_carry_accrues_over_the_bar_and_over_the_gap():
+    day = 86_400_000
+    # three daily bars: Thursday, Friday, then Monday (the Sunday stub dropped)
+    ts_open = np.array([0, 1, 4], dtype=np.int64) * day
+    ts = ts_open + day
+    rate = np.full(3, 3.65)                         # 3.65% a year = 0.0001 a day
+    gap, intra = census.carry_accrual(rate, ts, ts_open)
+    assert np.allclose(intra, [0.0, 0.0001, 0.0001])
+    assert np.allclose(gap, [0.0, 0.0, 0.0002])     # Saturday and Sunday, earned at the Friday position
+    gap2, intra2 = census.carry_accrual(np.array([np.nan, 3.65, np.nan]), ts, ts_open)
+    assert np.allclose(intra2, [0.0, 0.0001, 0.0]) and np.allclose(gap2, 0.0)
+
+    bars = year_of_bars(3, n=500)
+    plain = census.make_asset("X", bars, RATE)
+    paid = census.make_asset("X", bars, RATE, np.full(500, 3.65))
+    hours = (bars["ts_ms"] - bars["ts_open_ms"]) / day
+    assert np.allclose((paid.intra - plain.intra)[1:], 0.0001 * hours[1:])
+    assert np.allclose(paid.bh - plain.bh, (paid.gap - plain.gap) + (paid.intra - plain.intra))
