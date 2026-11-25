@@ -384,7 +384,8 @@ def market_section(t: dict, decl: dict) -> str:
     L.append(f"## {title}\n")
     L.append(f"Census commit `{t['meta']['git_commit'][:8]}`, inputs `{t['meta']['inputs_sha256'][:12]}`, "
              f"freeze `{t['meta']['freeze_sha256'][:12]}`. "
-             f"Effective number of independent instruments: {_x(t['meta'].get('effective_instruments'), 1)}.\n")
+             f"Effective number of independent instruments: {_x(t['meta'].get('effective_instruments'), 1)}. "
+             f"Sealed months read once, by the reveal census that finished {t['meta']['finished_utc']}.\n")
 
     L.append("### Headline\n")
     L.append(_table(
