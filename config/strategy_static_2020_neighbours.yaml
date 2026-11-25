@@ -1,0 +1,225 @@
+id: static_2020_v1_neighbours
+layer: 1. static, naive indicator rules -- robustness description only
+declared_utc: '2026-11-25'
+purpose: Written AFTER the crypto sealed read of static_2020_v1. It selects nothing and ranks nothing. For each of the 17 validated strategies it scores the same
+  rule with every length setting 25% shorter and 25% longer, at the same timeframe, to show whether the result belongs to the rule or to one lucky setting. Thresholds
+  and band multipliers are left unchanged. Sealed months are read again for these neighbours; that read is description, not validation.
+parent:
+  declaration: config/strategy_static_2020.yaml
+  freeze: config/static_2020_v1_crypto_freeze.yaml
+scope:
+  crypto:
+    data_root: data/u10
+    instruments:
+    - BTCUSDT
+    - ETHUSDT
+    - BNBUSDT
+    - XRPUSDT
+    - DOGEUSDT
+    - ADAUSDT
+    - LINKUSDT
+    - LTCUSDT
+    - SOLUSDT
+    - AVAXUSDT
+    side_primary: long_flat
+    side_secondary: long_short
+    swing_pct: 0.1
+  window_utc:
+  - '2020-01-01'
+  - '2021-01-01'
+  cadences:
+  - time_30m
+  - time_1h
+  - time_2h
+  - time_4h
+  - time_6h
+  - time_8h
+accounting:
+  engine: strategy/engine.py
+  fill: a target decided at the close of bar t is filled at the open of bar t+1
+  costs: config/pipeline.yaml backtest block; charged on every change of position; FX adds the recorded half-spread
+  sizing: one unit when in, zero when out; no leverage, no pyramiding
+  book: equal weight across the strategy's eligible instruments; an eligible instrument with no bar, or still in warm-up, counts as cash
+windows:
+  find:
+  - 1
+  - 4
+  - 7
+  - 10
+  confirm:
+  - 2
+  - 5
+  - 8
+  - 11
+  sealed:
+  - 3
+  - 6
+  - 9
+  - 12
+  embargo_days: 7
+  rule_for_sealed: The census does not aggregate or write any return from a sealed month until a freeze file exists. The sealed months are then read once, for the
+    frozen list and for the whole table as a base rate. Each read is logged.
+  contiguous_lens: 'Reported at reveal time only, beside the rotating lens: Jan-Apr / May-Aug / Sep-Dec, same embargo.'
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+  min_trades_discovery: 30
+  fixed_at_discovery: the eligible set is decided on find + confirm and kept unchanged for the sealed read
+null_test:
+  kind: circular shift of the strategy's own position path against the returns
+  detail: Every shift keeps the trade count, the hold lengths and the time in market. Only bars where the rule is defined are used, so a warm-up that happens to sit
+    on a bad month cannot look like skill. All instruments are shifted by the same offset, which keeps their co-movement.
+  shifts: every offset between 5% and 95% of the series length; a series over 2048 bars is trimmed at its start by under 1% to a length the FFT handles fast
+  statistic: mean over instruments of the summed net bar returns in the window
+  p_value: (1 + number of shifts at least as good as the real alignment) / (1 + number of shifts)
+pass_marks:
+  discovery:
+    P1_profit: book wealth above 1.0 in FIND and in CONFIRM, each on its own
+    P2_skill: pooled shift-null p-value at most 0.05 on find + confirm
+    P3_breadth: at least 60% of eligible instruments with net wealth above 1.0 on find + confirm
+    P4_months: book positive in at least 5 of the 8 discovery months
+    P5_eligible: the eligibility block above
+  rank: discovery book wealth, highest first; ties to the smaller drawdown
+  sealed:
+    V1_profit: book wealth above 1.0 on the sealed months
+    V2_skill: pooled shift-null p-value at most 0.10 on the sealed months
+    validated: V1 and V2
+  ensemble: TOP5 = the five highest-ranked passers whose discovery book returns correlate below 0.90 with every one already picked, equal weight. Fixed at the freeze,
+    scored on the sealed months with the same single read.
+neighbours:
+  linreg_slope(50)|time_30m:
+  - linreg_slope(38)
+  - linreg_slope(62)
+  roc(60)|time_8h:
+  - roc(45)
+  - roc(75)
+  trix(15)|time_1h:
+  - trix(11)
+  - trix(19)
+  sma_cross(10,50)|time_1h:
+  - sma_cross(8,38)
+  - sma_cross(12,62)
+  roc(120)|time_4h:
+  - roc(90)
+  - roc(150)
+  vwma_cross(20,100)|time_8h:
+  - vwma_cross(15,75)
+  - vwma_cross(25,125)
+  triple_ma(20,50,200)|time_30m:
+  - triple_ma(15,38,150)
+  - triple_ma(25,62,250)
+  kst(10,15,20,30,10,10,10,15,9)|time_1h:
+  - kst(8,11,15,22,8,8,8,11,7)
+  - kst(12,19,25,38,12,12,12,19,11)
+  hma_cross(21,55)|time_1h:
+  - hma_cross(16,41)
+  - hma_cross(26,69)
+  dema_cross(21,55)|time_30m:
+  - dema_cross(16,41)
+  - dema_cross(26,69)
+  elder_ray(13)|time_6h:
+  - elder_ray(10)
+  - elder_ray(16)
+  squeeze_break(20,2,120,10)|time_6h:
+  - squeeze_break(15,2,90,8)
+  - squeeze_break(25,2,150,12)
+  cvd_trend(50)|time_2h:
+  - cvd_trend(38)
+  - cvd_trend(62)
+  taker_ratio(14)|time_6h:
+  - taker_ratio(10)
+  - taker_ratio(18)
+  taker_ratio(14)|time_8h:
+  - taker_ratio(10)
+  - taker_ratio(18)
+  taker_ratio(14)|time_4h:
+  - taker_ratio(10)
+  - taker_ratio(18)
+  rsi2_pullback(200,2,10,5)|time_1h:
+  - rsi2_pullback(150,2,10,4)
+  - rsi2_pullback(250,2,10,6)
+rules:
+  linreg_slope:
+  - n: 38
+  - n: 62
+  roc:
+  - n: 45
+  - n: 75
+  - n: 90
+  - n: 150
+  trix:
+  - n: 11
+  - n: 19
+  sma_cross:
+  - fast: 8
+    slow: 38
+  - fast: 12
+    slow: 62
+  vwma_cross:
+  - fast: 15
+    slow: 75
+  - fast: 25
+    slow: 125
+  triple_ma:
+  - fast: 15
+    mid: 38
+    slow: 150
+  - fast: 25
+    mid: 62
+    slow: 250
+  kst:
+  - r1: 8
+    r2: 11
+    r3: 15
+    r4: 22
+    s1: 8
+    s2: 8
+    s3: 8
+    s4: 11
+    signal: 7
+  - r1: 12
+    r2: 19
+    r3: 25
+    r4: 38
+    s1: 12
+    s2: 12
+    s3: 12
+    s4: 19
+    signal: 11
+  hma_cross:
+  - fast: 16
+    slow: 41
+  - fast: 26
+    slow: 69
+  dema_cross:
+  - fast: 16
+    slow: 41
+  - fast: 26
+    slow: 69
+  elder_ray:
+  - n: 10
+  - n: 16
+  squeeze_break:
+  - n: 15
+    k: 2.0
+    look: 90
+    arm: 8
+  - n: 25
+    k: 2.0
+    look: 150
+    arm: 12
+  cvd_trend:
+  - n: 38
+  - n: 62
+  taker_ratio:
+  - n: 10
+  - n: 18
+  rsi2_pullback:
+  - trend: 150
+    rsi_n: 2
+    lo: 10.0
+    exit_n: 4
+  - trend: 250
+    rsi_n: 2
+    lo: 10.0
+    exit_n: 6

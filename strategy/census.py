@@ -49,6 +49,8 @@ _LOAD_COLS = [
 ]
 _RULE_COLS = ["open", "high", "low", "close", "volume", "buy_volume", "sell_volume"]
 SIDES = ("long_flat", "long_short")
+# Stress runs only: every cost is multiplied by this. 1.0 is the declared accounting.
+COST_MULT = 1.0
 CONTIGUOUS = {"c1": [1, 2, 3, 4], "c2": [5, 6, 7, 8], "c3": [9, 10, 11, 12]}
 
 
@@ -295,7 +297,10 @@ def load_asset(root: Path, asset: str, bar_type: str, window: tuple[int, int], m
         if col not in df.columns:
             raise KeyError(f"{asset} {bar_type}: the declaration asks for carry from {col}, which gold does not have")
         carry = np.asarray(df[col].to_numpy(), dtype=np.float64)
-    return make_asset(asset, bars, (costs.fee_bps + costs.slippage_bps) / _BPS + half, carry)
+    rate = (costs.fee_bps + costs.slippage_bps) / _BPS + half
+    if COST_MULT != 1.0:
+        rate = rate * COST_MULT
+    return make_asset(asset, bars, rate, carry)
 
 
 def window_ms(decl: dict) -> tuple[int, int]:
@@ -547,7 +552,9 @@ def truncation_failures(bars: dict, settings: list[tuple[str, dict, str]], n_cut
 _W: dict = {}
 
 
-def _init(decl: dict, market: str, mode: str, bar_type: str, root: str) -> None:
+def _init(decl: dict, market: str, mode: str, bar_type: str, root: str, cost_mult: float = 1.0) -> None:
+    global COST_MULT
+    COST_MULT = cost_mult
     _W["decl"], _W["market"], _W["mode"], _W["bar_type"] = decl, market, mode, bar_type
     _W["ctx"] = load_cadence(decl, market, bar_type, Path(root))
 
@@ -634,6 +641,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default="runs/strategy")
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--memory-gb", type=float, default=5.0)
+    ap.add_argument("--cost-mult", type=float, default=1.0,
+                    help="stress run: multiply every cost; outputs go to <mode>_cost<x>, never to the declared run")
     ap.add_argument("--rules", nargs="*", help="dry runs only: restrict to these rules (for plumbing checks)")
     ap.add_argument("--dry-run", action="store_true", help="allow an uncommitted declaration; outputs are stamped DRY")
     args = ap.parse_args(argv)
@@ -664,7 +673,10 @@ def main(argv: list[str] | None = None) -> int:
             print("refusing: --rules is for --dry-run only; a real run scores every declared setting.", file=sys.stderr)
             return 2
         settings = [x for x in settings if x[0] in set(args.rules)]
-    out_dir = root_dir / args.out / decl["id"] / args.market / (args.mode + ("_DRY" if args.dry_run else ""))
+    global COST_MULT
+    COST_MULT = float(args.cost_mult)
+    stress = "" if COST_MULT == 1.0 else f"_cost{COST_MULT:g}x"
+    out_dir = root_dir / args.out / decl["id"] / args.market / (args.mode + stress + ("_DRY" if args.dry_run else ""))
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # causality gate on real bars, before any return is computed
@@ -686,7 +698,7 @@ def main(argv: list[str] | None = None) -> int:
         n_bars = probe.n if probe else 0
         workers = _workers_for(n_bars, len(scope["instruments"]), args.workers, args.memory_gb)
         t0 = time.time()
-        with Pool(workers, initializer=_init, initargs=(decl, args.market, args.mode, bt, str(data_root))) as pool:
+        with Pool(workers, initializer=_init, initargs=(decl, args.market, args.mode, bt, str(data_root), COST_MULT)) as pool:
             for i, res in enumerate(pool.imap_unordered(_work, settings), 1):
                 for k in tables:
                     tables[k].extend(res[k])
@@ -704,6 +716,7 @@ def main(argv: list[str] | None = None) -> int:
         "inputs_sha256": inputs_digest(data_root, cadences, scope["instruments"]),
         "effective_instruments": effective_instruments(decl, args.market, data_root),
         "market_options": opts,
+        "cost_mult": COST_MULT,
         "data_notes": data_notes(decl, args.market, data_root),
         "cadences": cadences, "n_settings": len(settings),
         "n_strategies": len(settings) * len(cadences),
