@@ -18,7 +18,14 @@ Each strategy on each instrument is one *sleeve*. It holds one unit or nothing a
 
 ## A book
 
-A book is a yaml file: the instruments, the side, and the strategies. A strategy is a rule from `strategy/rules.py`, its settings, and a timeframe.
+A book is a yaml file: the instruments, the side, and the strategies. Each strategy is a *spec* (`strategy/spec.py`), the one form every strategy is written in, whether or not it is a candidate. The smallest spec is a rule from `strategy/rules.py`, its settings and a timeframe. A spec can add:
+
+- **`confirm`**: the rule must have been on for that many bars in a row.
+- **`gates`**: other rules that must also be on. A gate can read the same bars, a higher timeframe, or another coin (for example BTC above its 50-day average). It uses the last gate bar that closed at or before the decision.
+- **`hold`**: a minimum number of bars in a trade, and a wait after an exit.
+- **`exits`**: `time_stop`, `trail_pct`, `trail_atr`, `stop_loss`, `take_profit`. An exit ends a trade early; the strategy then stays out until its condition has gone off and come back on. Exits are judged on closes and filled at the next open.
+
+The census-style evaluator (`strategy/surface.py`), the replay and the live loop all read a spec through the same function, `spec.evaluate`.
 
 ```yaml
 id: my_book
@@ -29,6 +36,14 @@ instruments: [BTCUSDT, ETHUSDT]
 strategies:
   - {rule: roc, params: {n: 120}, cadence: time_4h}
   - {rule: sma_cross, params: {fast: 10, slow: 50}, cadence: time_15m}
+  - rule: sma_cross
+    params: {fast: 10, slow: 50}
+    cadence: time_15m
+    gates:
+      - {rule: price_sma, params: {n: 50}, cadence: time_1h}                        # the 1h trend
+      - {rule: price_sma, params: {n: 50}, cadence: time_1d, instrument: BTCUSDT}   # the market
+    exits:
+      - {kind: trail_atr, n: 14, k: 3.0}
 ```
 
 `all_declared` in place of `strategies` takes every setting of a census declaration at the listed timeframes; `config/paper_walkthrough_2020.yaml` does that. Timeframes: 1m, 5m, 15m, 30m, 1h, 2h, 4h, 6h, 8h, 1d.
@@ -95,7 +110,8 @@ In `tests/test_paper.py`:
 
 - **Accounting.** A sleeve's wealth and costs equal the census accounting on the same positions, long-or-cash and long-short. Its round trips compound to its wealth, and every fill is at a bar's open.
 - **No look-ahead.** Removing later bars changes no earlier decision or trade. A planted rule that reads the next bar is caught by the replay.
-- **Live equals replay.** Ticks on a made-up feed, some of them missed, end in the same positions, round trips and wealth as a replay of the same bars.
+- **Live equals replay.** Ticks on a made-up feed, some of them missed, end in the same positions, round trips and wealth as a replay of the same bars. This includes a spec with a gate on another timeframe and a trailing stop.
+- **Specs.** In `tests/test_spec.py`: a spec survives a round trip through yaml; a bare spec gives exactly the census rule; a gate never reads a bar that has not closed; hold rules and exits equal plain bar-by-bar loops; and a layered spec gives the same reading from a short history as from the full one.
 - **Aggregation.** A 15-minute bar built from 5-minute bars is the exact coarser bar, with missing bars and a missing bucket.
 
 On real data, the walkthrough book `config/paper_walkthrough_2020.yaml` (every census rule on 5m, 15m, 30m, 1h, 2h and 4h; the slice drawn from the hash of the committed file: 30 August to 13 September 2020):
