@@ -64,6 +64,8 @@ Fetch bookkeeping (`bronze/_manifest/<source>/<ASSET>.json`, saved after every m
 
 `MM` is 0-indexed. The body is LZMA-alone. Each record is 20 bytes, big-endian: `uint32` ms from the hour start (`< 3,600,000`), `uint32` ask, `uint32` bid, `float32` ask volume, `float32` bid volume. Ask/bid integers are divided by `fx.price_divisor` (`100000` for the majors, `1000` when the symbol contains `JPY`). A pip is `0.0001`, or `0.01` for JPY. Dukascopy’s float volumes are not used as traded volume. Mid is `(bid + ask) / 2`. A crossed quote (ask < bid) is kept as shipped and counted by the validator; a non-positive price makes the hour fail (not cached, reported, the range continues). An empty hour (404/204) is cached as an empty parquet only once it ended more than 6 hours ago, so an hour that is simply not published yet is fetched again. Hours wholly inside the weekend close under either daylight-saving regime (Friday 22:00 to Sunday 20:00 UTC) are cached as empty, closed hours without a request (`fx.skip_closed_hours`); the hours at the edges are fetched. Requests are spaced adaptively (`fetch_fx._Pacer`): Dukascopy throttles a fast client with 503s, timeouts and resets, so the spacing doubles on each of those (up to 60 s) and shrinks by 15% after each answered request, never below `fx.min_interval_s` (1 s); each hour has `fx.max_retries` tries, then the range continues and the hour is reported. A finished hour is not downloaded again unless `--force`. Records are decoded vectorised; ticks keep the feed's order (a stable sort), so two ticks in the same millisecond can not swap a bar's open or close. FX bar months and the FX daily panel carry a digest of the month's tick hours, so a refetched hour rebuilds what it feeds.
 
+**Importing a local tick store.** `mlsys import-fx --from DIR` reads Dukascopy ticks that an earlier download saved as one parquet per pair and UTC day (`DIR/<PAIR>/ticks/<pair>_ticks_<YYYY-MM-DD>.parquet`, columns `timestamp` in Unix ms, `bid`, `ask`) and writes the hourly bronze above exactly as a fetch would: the same columns and dtypes, `mid` and `spread` computed as the decoder computes them, the ticks in the file's order. A day file is taken as the complete record of its UTC day, so its hours without a tick are written as empty hours; on a day without a file, hours inside the weekend close are written as closed hours and the others are left for the fetch stage. A day file that is not a clean record of its day (a tick outside it, time running backwards, a non-positive or non-finite quote) is rejected whole and its hours are left. An hour already in bronze, fetched or imported, is kept unless `--force`. Every day file read is recorded with its sha256 in `bronze/_manifest/fx_import/<PAIR>.json`. A store is accepted only when sampled hours fetched fresh from Dukascopy equal the imported ones tick for tick (hours the store has as empty included) and the ECB reference check passes on the built range.
+
 The Friday–Sunday close is the FX calendar. Missing 1-minute stamps that fall on Saturday, or on Friday after / Sunday before 17:00 America/New_York, are not data-gap failures. The bound follows US daylight-saving time. A hole inside the week still counts.
 
 **External** (`pipeline.fetch_external`), as-of joined with the lags in config: Farside ETF flows (BTC, ETH; from 2024), DefiLlama stable supply, Deribit DVOL (BTC, ETH; from 2021, requested in 500-day windows), Wikipedia pageviews (u10 only: the article titles are mapped for those ten), and for FX the central-bank policy rates of the eight currency areas (BIS `WS_CBPOL`, daily, the rate in force each day; the euro area is the ECB main refinancing rate as BIS reports it; fetched from 45 days before the run's start). Each source is one file, and every fetch merges into it keyed by (asset, day), newest fetch winning, so a run over a short range never erases the rest of the history. Farside is scraped from HTML and is the most fragile source; a failed external fetch is reported and does not stop the run.
@@ -170,7 +172,7 @@ A run is not “usable” until these gates are considered. In-pipeline validate
 
 ## 8. CLI and layout
 
-One CLI: `python -m pipeline.cli` or the console script `mlsys`. Subcommands: `run`, `status`, `validate`, `inspect`, `crosscheck`, and `certify` (§7). `inspect --report DIR --universe u10 --start ... --end ...` writes an index plus one page per asset that draws every view (closes on one axis, per-day notional per view, bars per day, funding and external series, feature coverage and scale heatmaps) and the latest cross-check results; it needs the `viz` extra. `--market crypto` (Binance Vision) or `--market fx` (Dukascopy). Stages: `fetch,bars,features,dataset,validate`. Default stages end with `validate`, which also runs the independent checks (`mlsys validate`; `--skip-network` skips venue close cross-checks). Default bar types are the canonical set (FX drops dollar). `--force` rebuilds partitions and resets dollar-bar state. Exit codes: 0 pass, 1 warn (or, for `status`, incomplete), 2 fail, including a bad argument or config; 130 after Ctrl+C. Progress is printed with tqdm; a log is written under `runs/` (or `$MLSYS_RUNS_DIR`, which the test suite points at a temp directory).
+One CLI: `python -m pipeline.cli` or the console script `mlsys`. Subcommands: `run`, `status`, `validate`, `inspect`, `crosscheck`, `certify` (§7), and `import-fx` (§4). `inspect --report DIR --universe u10 --start ... --end ...` writes an index plus one page per asset that draws every view (closes on one axis, per-day notional per view, bars per day, funding and external series, feature coverage and scale heatmaps) and the latest cross-check results; it needs the `viz` extra. `--market crypto` (Binance Vision) or `--market fx` (Dukascopy). Stages: `fetch,bars,features,dataset,validate`. Default stages end with `validate`, which also runs the independent checks (`mlsys validate`; `--skip-network` skips venue close cross-checks). Default bar types are the canonical set (FX drops dollar). `--force` rebuilds partitions and resets dollar-bar state. Exit codes: 0 pass, 1 warn (or, for `status`, incomplete), 2 fail, including a bad argument or config; 130 after Ctrl+C. Progress is printed with tqdm; a log is written under `runs/` (or `$MLSYS_RUNS_DIR`, which the test suite points at a temp directory).
 
 Crypto and FX share bars, align, dataset, and validate. There is no second package.
 
@@ -204,7 +206,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `pipeline/calendar.py` | Day and month iterators for chunked runs, and whether a range holds an FX weekend |
 | `pipeline/chunked.py` | Monthly bar, feature, and dataset writers |
 | `pipeline/certify.py` | `mlsys certify`: completeness, an in-place rebuild from bronze compared byte for byte, validation, truncation proofs of the cross-sectional columns, the public-API cross-check, and the certificate |
-| `pipeline/cli.py` | CLI entry for `run`, `status`, `validate`, `inspect`, `crosscheck`, and `certify` |
+| `pipeline/cli.py` | CLI entry for `run`, `status`, `validate`, `inspect`, `crosscheck`, `certify`, and `import-fx` |
 | `pipeline/crosscheck.py` | `mlsys crosscheck`: built views vs public APIs (crypto: Binance REST klines and funding, OKX/KuCoin closes; FX: ECB reference rates) |
 | `pipeline/config.py` | YAML and JSON config loaders |
 | `pipeline/constants.py` | Contract version, cadences, and shared constants |
@@ -213,6 +215,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `pipeline/fetch_crypto.py` | Binance Vision fetch (trades, klines, funding, metrics, perp) |
 | `pipeline/fetch_external.py` | Farside, DefiLlama, Deribit DVOL, Wikipedia pageviews, and BIS policy rates (FX carry) |
 | `pipeline/fetch_fx.py` | Dukascopy hourly tick fetch |
+| `pipeline/import_fx.py` | `mlsys import-fx`: Dukascopy ticks from a local store of daily files into the hourly FX bronze, with provenance |
 | `pipeline/io.py` | Atomic parquet/JSON writes and sha256 sidecars |
 | `pipeline/inspect.py` | Text and optional HTML inspection of built views; `--report` writes an every-view QA page per asset |
 | `pipeline/orchestrator.py` | Run, resume, validate, and status orchestration |
@@ -250,6 +253,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `tests/test_followup_v23.py` | Fetch streaming/empty-day cache, adaptive whale size, global dollar embargo |
 | `tests/test_features_align.py` | Feature and as-of join tests |
 | `tests/test_fx.py` | Offline FX pipeline tests |
+| `tests/test_import_fx.py` | `mlsys import-fx`: an imported hour equals the decoder's output for the same ticks, the day-file and weekend rules, kept hours, rejected day files, and the command |
 | `tests/test_inspect.py` | Inspect summaries and scoped independent validation |
 | `tests/test_fx_smoke.py` | Optional live Dukascopy smoke |
 | `tests/test_network_smoke.py` | Optional live Vision smoke |
@@ -271,7 +275,8 @@ The second table lists on-disk data families. Those paths are created at runtime
 | UM metrics | `bronze/metrics/um/<ASSET>/<YYYY-MM-DD>.parquet` | daily | `metrics_v1` | `pipeline.fetch_crypto` |
 | UM 1d klines | `bronze/klines/um_1d/<ASSET>/<YYYY-MM-DD>.parquet` | daily | `kline_1d_um_v1` | `pipeline.fetch_crypto` |
 | Fetch manifests | `bronze/_manifest/<source>/<ASSET>.json` | per source and asset | JSON | `pipeline.fetch_crypto` |
-| FX ticks | `bronze/fx_ticks/<PAIR>/<YYYY-MM-DD>/<HH>.parquet` | hourly | `fx_ticks_v1` | `pipeline.fetch_fx` |
+| FX ticks | `bronze/fx_ticks/<PAIR>/<YYYY-MM-DD>/<HH>.parquet` | hourly | `fx_ticks_v1` | `pipeline.fetch_fx`, or `pipeline.import_fx` |
+| FX import manifest | `bronze/_manifest/fx_import/<PAIR>.json` | per pair; one entry per day file read (path, sha256, rows, hours written) | JSON | `pipeline.import_fx` |
 | DefiLlama stables | `bronze/external/defillama/stable_supply.parquet` | single file | `external_defillama_v1` | `pipeline.fetch_external` |
 | Deribit DVOL | `bronze/external/deribit/dvol.parquet` | single file | `external_dvol_v1` | `pipeline.fetch_external` |
 | Farside ETF flows | `bronze/external/farside/etf_flows.parquet` | single file | `external_etf_v1` | `pipeline.fetch_external` |

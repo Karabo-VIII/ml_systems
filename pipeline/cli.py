@@ -7,6 +7,7 @@
     python -m pipeline.cli inspect --asset BTCUSDT --start 2020-03-11 --end 2020-03-13
     python -m pipeline.cli crosscheck --universe u10 --start 2020-01-01 --end 2020-12-31 --data-root data/u10
     python -m pipeline.cli certify --universe u10 --start 2020-01-01 --end 2020-12-31 --data-root data/u10
+    python -m pipeline.cli import-fx --from <store> --universe majors --start 2020-01-01 --end 2020-12-31 --data-root data/fx
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ def _date(s: str):
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="pipeline",
-        description="run, status, validate, inspect, crosscheck, and certify a crypto or FX data root",
+        description="run, status, validate, inspect, crosscheck, certify, and import-fx for a crypto or FX data root",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -128,6 +129,19 @@ def build_parser() -> argparse.ArgumentParser:
     ce.add_argument("--skip-network", action="store_true",
                     help="skip the public-API cross-check and the venue checks of validate")
     ce.add_argument("--refresh", action="store_true", help="fetch every cross-check response live")
+
+    imp = sub.add_parser(
+        "import-fx",
+        help="import Dukascopy FX ticks from a local store of daily files into FX bronze, with provenance",
+    )
+    imp.add_argument("--from", dest="source", required=True, type=Path,
+                     help="store holding <PAIR>/ticks/<pair>_ticks_<YYYY-MM-DD>.parquet")
+    imp.add_argument("--start", required=True, type=_date)
+    imp.add_argument("--end", required=True, type=_date)
+    imp.add_argument("--assets", nargs="*", default=None)
+    imp.add_argument("--universe", default=None, help="fx: majors")
+    imp.add_argument("--data-root", type=Path, default=None)
+    imp.add_argument("--force", action="store_true", help="replace hours already in bronze")
     return p
 
 
@@ -193,6 +207,25 @@ def main(argv: list[str] | None = None) -> int:
         print()
         report.print()
         return report.code
+    if args.cmd == "import-fx":
+        from pipeline.config import universe_symbols
+        from pipeline.import_fx import import_fx_ticks
+        pairs = [canonical_fx_symbol(p) for item in (args.assets or []) for p in item.split(",") if p.strip()]
+        if args.universe:
+            pairs += [a for a in universe_symbols(args.universe) if a not in pairs]
+        if not pairs:
+            print("import-fx needs --assets or --universe", file=sys.stderr)
+            return 2
+        if not args.source.is_dir():
+            print(f"import-fx: no store at {args.source}", file=sys.stderr)
+            return 2
+        worst = 0
+        for pair in pairs:
+            counts = import_fx_ticks(root, args.source, pair, args.start, args.end, force=args.force)
+            print(f"[import-fx] {pair} " + " ".join(f"{k}={v}" for k, v in counts.items()))
+            if counts["hours_left"] or counts["rejected_days"]:
+                worst = 1
+        return worst
     if args.cmd == "certify":
         from pipeline.certify import certify
         if args.market == "fx":
