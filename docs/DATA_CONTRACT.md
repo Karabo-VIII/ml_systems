@@ -193,9 +193,11 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `README.md` | Setup, CLI, and run examples |
 | `config/asset_launch_dates.json` | Per-asset listing dates used as the history floor |
 | `config/pipeline.yaml` | Universes, dollar thresholds, windows, lags, FX settings, and splits |
+| `config/strategy_static_2020.yaml` | Declaration of the 2020 static-rule census: rules, settings, windows, and pass marks, committed before any result |
 | `docs/DATA_CONTRACT.md` | This contract, including the artifact registry |
 | `docs/STRATEGY_CATALOG.md` | Catalog of strategy families for crypto and FX, with archive priors |
 | `docs/STRATEGY_LAYER.md` | Backtest engine and the first three strategies |
+| `docs/STRATEGY_STATIC_METHOD.md` | Method for validating static rules: the month split, the shift test, pass marks, the freeze, and the single sealed read |
 | `pipeline/__init__.py` | Package docstring and `__version__` |
 | `pipeline/align.py` | As-of joins on `knowable_at` |
 | `pipeline/bars.py` | Time, dollar, tick, and volume bar builders |
@@ -225,13 +227,19 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `scripts/pre_commit_guard.py` | Blocks large and data files from being committed |
 | `scripts/validate_run.py` | Thin wrapper that calls `pipeline.validate_run.main` |
 | `strategy/__init__.py` | Strategy package exports |
+| `strategy/census.py` | Census runner: every declared rule, setting, cadence, and instrument through the engine's accounting, with the look-ahead gate |
 | `strategy/engine.py` | Backtest engine |
+| `strategy/indicators.py` | Indicator building blocks, each computed from past bars only |
+| `strategy/nulls.py` | Circular-shift test of timing skill |
+| `strategy/rank.py` | Pass marks, the frozen ranking, the sealed verdict, and the results report |
+| `strategy/rules.py` | The static rule library: one function per naive indicator rule |
 | `strategy/signals.py` | The first three strategy functions |
 | `tests/conftest.py` | Shared pytest fixtures |
 | `tests/fixtures.py` | Offline fixture builders |
 | `tests/test_artifacts.py` | Asserts every tracked file outside the archive is in this registry |
 | `tests/test_audit_v22.py` | Crypto-layer audit regressions: bar edges, dollar bars and resume, lags, manifests, splits, validators |
 | `tests/test_backtest.py` | Backtest engine tests |
+| `tests/test_census.py` | Census accounting against the engine, the shift test, sealed-month handling |
 | `tests/test_certify.py` | `mlsys certify` on synthetic crypto and FX roots: byte-identical reproduction, an edited stored value, a cross-asset and a currency-strength value read from the next bar (planted), and the refusals that leave stored files untouched |
 | `tests/test_crosscheck.py` | Public-API cross-check against a fake venue (planted defects) and the every-view report |
 | `tests/test_contract_v26.py` | Contract 2.6.0 regressions: FX windows and embargo inside 90 calendar days, vectorised and order-stable tick decode, closed-hour skip, adaptive pacing, tick-digested bar freshness, currency strength, daily realized variance and carry with their lags, the ECB reference check against a planted clock shift and price-scale error, correctly rounded daily funding and metrics aggregates, a guard that every sort feeding `unique(keep="last")` is stable, and complete gate and column-check reporting |
@@ -246,7 +254,9 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `tests/test_fx_smoke.py` | Optional live Dukascopy smoke |
 | `tests/test_network_smoke.py` | Optional live Vision smoke |
 | `tests/test_parse_and_contract.py` | Parser and contract tests |
+| `tests/test_rank.py` | Ranking statistics and the freeze, verdict, and report path on made-up data |
 | `tests/test_resume.py` | Interrupt/resume and status tests |
+| `tests/test_rules.py` | Every declared rule: no look-ahead, direction, mirror symmetry, and indicator maths |
 | `tests/test_run.py` | Offline crypto run and idempotence tests |
 | `tests/test_validate_run.py` | Tests for `scripts/validate_run.py` |
 <!-- end:tracked-files -->

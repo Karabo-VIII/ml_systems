@@ -1,0 +1,197 @@
+# STATIC LAYER, NAIVE RULES, CALENDAR 2020 -- the declaration of the run.
+#
+# This file is written and committed BEFORE any result of the run exists.
+# strategy/census.py reads it and refuses a run whose file hash differs from
+# the hash it records in its outputs. Changing a rule, a setting, a window or
+# a pass mark after results exist is a new declaration with a new id, never
+# an edit of this one. The method is described in docs/STRATEGY_STATIC_METHOD.md.
+
+id: static_2020_v1
+layer: "1. static, naive indicator rules"
+declared_utc: "2026-11-25"
+owner_directive: >-
+  2026-11-25: work through the static layer and find profitable strategies
+  and approaches across timeframes; output a ranking and a method that can be
+  replicated; split the 2020 data as needed; crypto and FX.
+
+# What was already known when this was written. Stated so nobody reads the
+# result as a test on unseen data.
+prior_looks:
+  - The archive projects ran naive rules on the same 10 coins for 2020. Some of their 2020 tables were read while building docs/STRATEGY_CATALOG.md.
+  - A smoke run on 2026-11-25 showed full-year median wealth for the three live rules (Donchian 20/10, 200-bar gate, 63-bar momentum) at five cadences.
+  - Every setting below is the indicator's textbook value, or a standard slow/medium/fast trio, fixed before any run of this declaration. None was chosen from a 2020 result.
+  - Calendar 2020 is therefore a SEEN year. A pass here is internal validation. Proof on unseen data needs years after 2020, which this run does not touch.
+
+scope:
+  crypto:
+    data_root: data/u10
+    instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+    side_primary: long_flat      # spot: long or cash
+    side_secondary: long_short   # reported, never ranked
+    swing_pct: 0.10              # size of a rally or decline leg (description only)
+  fx:
+    data_root: data/fx
+    instruments: [EURUSD, GBPUSD, USDJPY, USDCHF, AUDUSD, USDCAD, NZDUSD]
+    side_primary: long_short
+    side_secondary: long_flat
+    swing_pct: 0.02
+  window_utc: ["2020-01-01", "2021-01-01"]
+  cadences: [time_1m, time_5m, time_30m, time_1h, time_2h, time_4h, time_6h, time_8h, time_1d]
+
+accounting:
+  engine: strategy/engine.py
+  fill: a target decided at the close of bar t is filled at the open of bar t+1
+  costs: config/pipeline.yaml backtest block; charged on every change of position; FX adds the recorded half-spread
+  sizing: one unit when in, zero when out; no leverage, no pyramiding
+  book: equal weight across the strategy's eligible instruments; an eligible instrument with no bar, or still in warm-up, counts as cash
+
+# The year is cut by calendar month into three rotating groups so that each
+# group holds one month from every quarter.
+windows:
+  find: [1, 4, 7, 10]
+  confirm: [2, 5, 8, 11]
+  sealed: [3, 6, 9, 12]
+  embargo_days: 7          # the first 7 days of every month are not scored
+  rule_for_sealed: >-
+    The census does not aggregate or write any return from a sealed month
+    until a freeze file exists. The sealed months are then read once, for the
+    frozen list and for the whole table as a base rate. Each read is logged.
+  contiguous_lens: >-
+    Reported at reveal time only, beside the rotating lens:
+    Jan-Apr / May-Aug / Sep-Dec, same embargo.
+
+eligibility:
+  min_scored_bars_frac: 0.5   # an instrument needs a defined signal on at least half of the scored discovery bars of the common time grid
+  min_instruments: 5          # a strategy needs at least this many eligible instruments
+  min_trades_discovery: 30    # pooled over eligible instruments, find + confirm
+  fixed_at_discovery: the eligible set is decided on find + confirm and kept unchanged for the sealed read
+
+null_test:
+  kind: circular shift of the strategy's own position path against the returns
+  detail: >-
+    Every shift keeps the trade count, the hold lengths and the time in
+    market. Only bars where the rule is defined are used, so a warm-up that
+    happens to sit on a bad month cannot look like skill. All instruments are
+    shifted by the same offset, which keeps their co-movement.
+  shifts: every offset between 5% and 95% of the series length; a series over 2048 bars is trimmed at its start by under 1% to a length the FFT handles fast
+  statistic: mean over instruments of the summed net bar returns in the window
+  p_value: (1 + number of shifts at least as good as the real alignment) / (1 + number of shifts)
+
+# A strategy = rule x setting x cadence, pooled over the instruments.
+pass_marks:
+  discovery:               # find + confirm; decides the frozen list
+    P1_profit: book wealth above 1.0 in FIND and in CONFIRM, each on its own
+    P2_skill: pooled shift-null p-value at most 0.05 on find + confirm
+    P3_breadth: at least 60% of eligible instruments with net wealth above 1.0 on find + confirm
+    P4_months: book positive in at least 5 of the 8 discovery months
+    P5_eligible: the eligibility block above
+  rank: discovery book wealth, highest first; ties to the smaller drawdown
+  sealed:                  # read once, after the freeze
+    V1_profit: book wealth above 1.0 on the sealed months
+    V2_skill: pooled shift-null p-value at most 0.10 on the sealed months
+    validated: V1 and V2
+  ensemble: >-
+    TOP5 = the five highest-ranked passers whose discovery book returns
+    correlate below 0.90 with every one already picked, equal weight. Fixed
+    at the freeze, scored on the sealed months with the same single read.
+
+multiplicity:
+  trials: every rule x setting x cadence in this file counts, pass or fail
+  reported: >-
+    Benjamini-Hochberg at 10% over all discovery p-values; probability of
+    backtest overfitting by CSCV over the 8 discovery months; rank
+    correlation between FIND and CONFIRM and between discovery and SEALED;
+    the share of all strategies that clear the sealed marks, as the base rate
+    the frozen list has to beat; the effective number of independent
+    instruments.
+
+description_only:   # shown beside every row, never part of a pass mark or the rank
+  - share of rally gains kept and share of decline losses taken (legs set after the fact at swing_pct)
+  - maximum drawdown, time in market, trades, cost drag, coverage
+  - buy and hold on the same bars
+
+controls:
+  negative: [dow_weekday, coin_flip]   # must not pass
+  positive: a planted look-ahead rule in the tests must fail the causality gate and, if let through, must be flagged as skill
+
+# rule: [list of settings]. A setting is the rule's keyword arguments.
+rules:
+  # ---- trend: moving averages --------------------------------------------
+  sma_cross:      [{fast: 10, slow: 50}, {fast: 20, slow: 100}, {fast: 50, slow: 200}]
+  ema_cross:      [{fast: 12, slow: 26}, {fast: 21, slow: 55}, {fast: 50, slow: 200}]
+  wma_cross:      [{fast: 20, slow: 100}]
+  hma_cross:      [{fast: 21, slow: 55}]
+  dema_cross:     [{fast: 21, slow: 55}]
+  tema_cross:     [{fast: 21, slow: 55}]
+  zlema_cross:    [{fast: 21, slow: 55}]
+  vwma_cross:     [{fast: 10, slow: 50}, {fast: 20, slow: 100}]
+  kama_price:     [{er: 10, fast: 2, slow: 30}]
+  price_sma:      [{n: 50}, {n: 100}, {n: 200}]
+  triple_ma:      [{fast: 10, mid: 20, slow: 50}, {fast: 20, mid: 50, slow: 200}]
+  golden_slope:   [{fast: 50, slow: 200, slope: 20}]
+  macd:           [{fast: 12, slow: 26, signal: 9}]
+  trix:           [{n: 15}]
+  roc:            [{n: 20}, {n: 60}, {n: 120}]
+  tsmom_va:       [{n: 60, th: 0.5}]
+  linreg_slope:   [{n: 50}]
+  supertrend:     [{n: 10, k: 3.0}]
+  psar:           [{step: 0.02, max_step: 0.2}]
+  ichimoku:       [{tenkan: 9, kijun: 26, senkou: 52}]
+  # ---- trend: oscillators read as trend ----------------------------------
+  adx_trend:      [{n: 14, th: 25.0}]
+  aroon:          [{n: 25}]
+  vortex:         [{n: 14}]
+  kst:            [{r1: 10, r2: 15, r3: 20, r4: 30, s1: 10, s2: 10, s3: 10, s4: 15, signal: 9}]
+  rsi_trend:      [{n: 14, hi: 55.0, lo: 45.0}]
+  stoch_trend:    [{n: 14, smooth: 3, hi: 60.0, lo: 40.0}]
+  cci_trend:      [{n: 20, th: 100.0}]
+  ult_osc:        [{a: 7, m: 14, s: 28}]
+  tsi:            [{long_n: 25, short_n: 13}]
+  awesome_osc:    [{fast: 5, slow: 34}]
+  elder_ray:      [{n: 13}]
+  bop:            [{n: 14}]
+  fisher:         [{n: 9}]
+  # ---- channels and breakouts --------------------------------------------
+  donchian:       [{entry: 20, exit: 10}, {entry: 55, exit: 20}]
+  donchian_mid:   [{n: 20}]
+  near_high:      [{n: 55, pct: 0.02}, {n: 111, pct: 0.02}]
+  atr_channel:    [{n: 20, k: 2.0}, {n: 55, k: 3.0}]
+  keltner:        [{n: 20, k: 2.0}]
+  boll_ride:      [{n: 20, k: 2.0}]
+  squeeze_break:  [{n: 20, k: 2.0, look: 120, arm: 10}]
+  linreg_chan:    [{n: 50, k: 2.0}]
+  range_expansion: [{n: 20, k: 1.5}]
+  pivot_trend:    [{}]
+  fractal_break:  [{k: 2}]
+  # ---- mean reversion ------------------------------------------------------
+  boll_fade:      [{n: 20, k: 2.0}]
+  rsi_revert:     [{n: 14, lo: 30.0, hi: 70.0, mid: 50.0}]
+  rsi_dip_hold:   [{n: 14, lo: 30.0, hi: 70.0, hold: 10}]
+  rsi_bounce:     [{n: 14, lo: 30.0, hi: 70.0, mid: 50.0}]
+  stoch_fade:     [{n: 14, smooth: 3, lo: 20.0, hi: 80.0}]
+  cci_fade:       [{n: 20, th: 100.0}]
+  mfi_fade:       [{n: 14, lo: 20.0, hi: 80.0}]
+  zscore_revert:  [{n: 50, z: 2.0}]
+  rsi2_pullback:  [{trend: 200, rsi_n: 2, lo: 10.0, exit_n: 5}]
+  ibs_revert:     [{lo: 0.2, hi: 0.8}]
+  streak_revert:  [{k: 3}]
+  # ---- volume and flow -----------------------------------------------------
+  obv_trend:      [{n: 20}]
+  mfi_trend:      [{n: 14, hi: 60.0, lo: 40.0}]
+  cmf:            [{n: 20, th: 0.05}]
+  chaikin_osc:    [{fast: 3, slow: 10}]
+  force_index:    [{n: 13}]
+  emv:            [{n: 14}]
+  pvt_trend:      [{n: 20}]
+  vwap_trend:     [{n: 50}]
+  cvd_trend:      [{n: 50}]       # crypto only: needs the buy/sell split
+  taker_ratio:    [{n: 14}]       # crypto only
+  # ---- controls ------------------------------------------------------------
+  dow_weekday:    [{}]
+  coin_flip:      [{mean_hold: 24, seed: 20201125}]
+
+not_in_this_run:
+  - Layers 2 and up (fixed improvements, non-indicator books such as grids, dynamic gates, ML).
+  - Dollar bars. Their clocks differ by instrument, so they have no common book.
+  - Indicators with no trade rule of their own, and indicators that redraw the past (ZigZag).
+  - Rules whose textbook form needs more history than one year gives (52-week high).
