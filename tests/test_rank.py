@@ -76,7 +76,7 @@ def test_freeze_then_verdict_then_report(tmp_path, monkeypatch):
     assert rank.report(DECLARATION, "runs/strategy", ["crypto", "fx"]) == 0
     text = (tmp_path / "docs" / "STRATEGY_STATIC_2020.md").read_text(encoding="utf-8")
     for heading in ("### Headline", "### By timeframe", "### The validated strategies", "### Controls",
-                    "### How much of this could be luck", "### The same list on a contiguous split"):
+                    "### How much of this could be luck", "### The same list on a contiguous split", "### Books of several strategies"):
         assert heading in text
 
 

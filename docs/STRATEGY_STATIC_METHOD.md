@@ -76,6 +76,30 @@ Passers are ranked by discovery book wealth, ties to the smaller drawdown. That 
 
 Shown beside every row, never used to pass or rank: drawdown, time in market, trades, costs, buy and hold on the same bars, and the share of rally gains kept next to the share of decline losses taken. Rallies and declines are marked after the fact at a fixed swing size, so they describe a result and cannot select one.
 
+## Conventions a replication must match
+
+An indicator has more than one published form. These are the forms used here. A second, independent implementation written from this list reproduced the library bar for bar.
+
+| Item | Convention |
+|---|---|
+| Rule output | A state in {+1, 0, -1} and a warm-up flag, from bars 0..t. Long-or-cash holds the state above zero; long-short holds the state. |
+| Exponential average (EMA) | alpha = 2/(n+1), seeded by the plain mean of the first n values; the first n-1 bars are warm-up |
+| Wilder smoothing (RSI, ATR, ADX) | alpha = 1/n, seeded the same way |
+| True range | max(high - low, abs(high - prior close), abs(low - prior close)); the first bar is high - low |
+| RSI | Wilder's, on close-to-close changes; 100 when there were no losses |
+| ADX | True range and directional movement from the second bar; +DI and -DI over ATR(n); ADX is the Wilder average of DX |
+| Bollinger bands, z-score | Population standard deviation (divide by n) |
+| Stochastic | Raw %K over n bars, then a plain average over the smoothing length; 50 when the range is zero |
+| CCI | Typical price against its average, divided by 0.015 times the mean absolute deviation from that same average |
+| Supertrend | Bands at the median price plus or minus k times ATR(n), ratcheted; starts in an up-trend on the first bar with an ATR |
+| Parabolic SAR | Wilder's; starts long if the second high is at or above the first, else short; the stop may not enter the prior two bars' range |
+| Ichimoku | Spans read at bar t are the ones computed `kijun` bars earlier |
+| Stateful rules (Donchian, ATR channel, Keltner, the fades) | A long machine and a short machine run separately and are netted; an exit beats an entry on the same bar |
+| Donchian | Entry and exit levels use the prior bars only; the current bar is not in its own channel |
+| Same bar counts at every timeframe | A 20-bar setting is 20 bars on 1m and on 1d |
+| Fill and cost | Decision at the close of bar t, fill at the open of bar t+1; the gap from prior close to this open is earned at the old position, the bar itself at the new one; cost on every unit of position change, on the fill bar |
+| Calendar | UTC. A bar belongs to the day and month it covered, so a bar that closes at midnight belongs to the day before |
+
 ## Reading the luck checks
 
 | Check | Good sign |
@@ -85,6 +109,7 @@ Shown beside every row, never used to pass or rank: drawdown, time in market, tr
 | Rank correlation, FIND against CONFIRM, and discovery against sealed | Above zero: doing well in one set of months went with doing well in another |
 | Probability of backtest overfitting | Well under one half |
 | Sealed marks cleared by the frozen list against everything else | The frozen list clears them more often than the rest |
+| Frozen strategies with sealed p at most 0.10, against one in ten of the list | Clearly more than one in ten. If it is about one in ten, the sealed result is noise, whatever the profit: in a rising year a long-or-cash book is profitable almost by default, so profit alone proves little. |
 
 One year is thin evidence. Daily bars give a few hundred scored bars and a handful of trades per coin. The method reports that weakness; it does not hide it.
 

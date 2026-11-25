@@ -19,6 +19,7 @@ import argparse
 import hashlib
 import itertools
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -59,6 +60,13 @@ def spearman(a: np.ndarray, b: np.ndarray) -> float:
     if ra.std() == 0 or rb.std() == 0:
         return float("nan")
     return float(np.corrcoef(ra, rb)[0, 1])
+
+
+def _binom_tail(k: int, n: int, p: float) -> float:
+    """P(at least k successes in n independent tries with chance p each)."""
+    if n <= 0:
+        return float("nan")
+    return float(sum(math.comb(n, i) * p ** i * (1.0 - p) ** (n - i) for i in range(k, n + 1)))
 
 
 def bh_fdr(p: np.ndarray, q: float) -> np.ndarray:
@@ -235,6 +243,16 @@ def freeze(decl_path: Path, market: str, out: str) -> int:
             "months": month_ids,
         },
         "ensemble_top5": ens,
+        # Further equal-weight books, fixed here from discovery numbers alone and
+        # scored on the sealed months in the same single read. They are not in the
+        # declaration: they were added after discovery was seen and before any
+        # sealed month was read, and the report says so.
+        "books": {
+            "all_passers": r["strategy"].to_list(),
+            "slow_passers_2h_and_up": r.filter(pl.col("cadence").is_in(CADENCE_ORDER[4:]))["strategy"].to_list(),
+            "best_per_family": r.unique(subset=["family"], keep="first", maintain_order=True)["strategy"].to_list(),
+            "best_per_timeframe": r.unique(subset=["cadence"], keep="first", maintain_order=True)["strategy"].to_list(),
+        },
         "frozen": [
             {"rank": int(x["rank"]), "strategy": x["strategy"], "family": x["family"],
              "disc_wealth": round(x["book_wealth_disc"], 6), "disc_max_dd": round(x["book_max_dd_disc"], 6),
@@ -306,6 +324,7 @@ def verdict_tables(decl: dict, market: str, out: str) -> dict:
             "sealed_both_marks": int(elig.filter(pl.col("V1") & pl.col("V2"))["strategy"].count()),
             "frozen": len(frozen),
             "frozen_sealed_profitable": int(w.filter(pl.col("frozen") & pl.col("V1"))["strategy"].count()),
+            "frozen_sealed_skill": int(w.filter(pl.col("frozen") & pl.col("V2"))["strategy"].count()),
             "validated": int(w.filter(pl.col("validated"))["strategy"].count()),
             "not_frozen": elig.height - len(frozen),
             "not_frozen_both_marks": int(elig.filter(~pl.col("frozen") & pl.col("V1") & pl.col("V2"))["strategy"].count()),
@@ -316,6 +335,12 @@ def verdict_tables(decl: dict, market: str, out: str) -> dict:
         "pbo_12_months": pbo(mat12),
         "ensemble": {"members": ens, "sealed": ensemble_path(ens, daily, side, sealed_days),
                      "year": ensemble_path(ens, daily, side)},
+        "books": {name: {"n": len(members),
+                         "disc": ensemble_path(members, daily, side, set(all_days) - sealed_days),
+                         "sealed": ensemble_path(members, daily, side, sealed_days),
+                         "year": ensemble_path(members, daily, side)}
+                  for name, members in {"top5": ens, **fz.get("books", {})}.items()},
+        "bh": {w_: float(elig[f"bh_book_wealth_{w_}"].median()) for w_ in ("disc", "sealed", "year")},
     }
 
 
@@ -464,6 +489,9 @@ def market_section(t: dict, decl: dict) -> str:
         ["Rank correlation, discovery against sealed", _x(t["rank_corr_disc_vs_sealed"]), "above 0: the ranking carried to months it had not seen"],
         ["Overfitting probability, 8 discovery months", _x(m["pbo_discovery_months"]["pbo"]), "share of month-splits where the in-sample best fell in the bottom half out of sample"],
         ["Overfitting probability, all 12 months", _x(t["pbo_12_months"]["pbo"]), "the same, using every month"],
+        ["Frozen strategies with sealed p at most 0.10", f"{b['frozen_sealed_skill']} of {b['frozen']}",
+         f"about {_x(0.10 * b['frozen'], 1)} expected if none had skill; chance of this many or more by luck "
+         f"{_x(_binom_tail(b['frozen_sealed_skill'], b['frozen'], 0.10), 4)} if they were independent, which they are not"],
         ["Sealed marks cleared, frozen list", f"{b['validated']} of {b['frozen']} ({_pct(share_frozen)})", "what the selection achieved"],
         ["Sealed marks cleared, everything else", f"{b['not_frozen_both_marks']} of {b['not_frozen']} ({_pct(share_rest)})", "the base rate without selection"],
         ["Sealed marks cleared, all eligible", f"{b['sealed_both_marks']} of {b['eligible']} ({_pct(share_all)})", ""],
@@ -479,15 +507,24 @@ def market_section(t: dict, decl: dict) -> str:
     L.append("")
 
     e = t["ensemble"]
-    L.append("### The pre-declared top-5 book\n")
+    L.append("### Books of several strategies, fixed at the freeze\n")
     if e["members"]:
-        L.append("Members, fixed at the freeze: " + ", ".join(f"`{s.replace('|time_', ' ')}`" for s in e["members"]) + ".\n")
-        bh_sealed = elig["bh_book_wealth_sealed"].median()
-        L.append(_table(["Window", "Wealth", "Max drawdown", "Scored days"], [
-            ["Sealed months", _x(e["sealed"]["wealth"]), _pct(e["sealed"]["max_dd"]), str(e["sealed"]["days"])],
-            ["All scored days", _x(e["year"]["wealth"]), _pct(e["year"]["max_dd"]), str(e["year"]["days"])],
-        ]))
-        L.append(f"\nBuy and hold of the same instruments on the sealed months: {_x(bh_sealed)}.\n")
+        L.append("Each book holds its member strategies in equal weight. Membership was fixed from discovery numbers "
+                 "before the sealed months were read. `top5` is the book the declaration named (the five highest-ranked "
+                 "passers that are not near-copies of each other): "
+                 + ", ".join(f"`{s.replace('|time_', ' ')}`" for s in e["members"])
+                 + ". The other books were added at the freeze, after discovery was seen.\n")
+        labels = {"top5": "Top 5, distinct (declared)", "all_passers": "Every frozen strategy",
+                  "slow_passers_2h_and_up": "Frozen strategies at 2h and slower",
+                  "best_per_family": "Best frozen strategy of each family",
+                  "best_per_timeframe": "Best frozen strategy of each timeframe"}
+        rows = [[labels.get(k, k), str(v["n"]), _x(v["disc"]["wealth"]), _pct(v["disc"]["max_dd"]),
+                 _x(v["sealed"]["wealth"]), _pct(v["sealed"]["max_dd"]), _x(v["year"]["wealth"]), _pct(v["year"]["max_dd"])]
+                for k, v in t["books"].items()]
+        rows.append(["Buy and hold, same instruments", "-", _x(t["bh"]["disc"]), "-", _x(t["bh"]["sealed"]), "-", _x(t["bh"]["year"]), "-"])
+        L.append(_table(["Book", "Strategies", "Wealth, discovery", "Drawdown", "Wealth, sealed", "Drawdown",
+                         "Wealth, all scored days", "Drawdown"], rows))
+        L.append("")
     else:
         L.append("No strategy passed, so there is no book.\n")
 
