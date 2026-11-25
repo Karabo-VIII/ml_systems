@@ -6,9 +6,10 @@
     python -m strategy.paper live --book <book> [--loop]
     python -m strategy.paper status --book <book>
 
-A book is a yaml file: instruments, strategies (rule, settings, timeframe) and
-a side. Each strategy on each instrument is one *sleeve* holding one unit or
-nothing. The engine walks forward one bar at a time:
+A book is a yaml file: instruments, a side, and strategies written as specs
+(strategy/spec.py: a rule, its settings and a timeframe, with optional gates,
+hold rules and exits). Each strategy on each instrument is one *sleeve*
+holding one unit or nothing. The engine walks forward one bar at a time:
 
     at the open of bar t    the target decided at the close of bar t-1 is filled
                             at this open, and the cost is charged
@@ -45,7 +46,8 @@ import yaml
 
 from pipeline.paths import repo_root
 from strategy import feed, rules
-from strategy.census import account, declared_settings, load_declaration, setting_label, side_target
+from strategy import spec as sp
+from strategy.census import account, declared_settings, load_declaration
 from strategy.engine import load_cost_model
 
 DAY_MS = 86_400_000
@@ -62,31 +64,22 @@ def load_book(path: Path) -> dict:
     book = yaml.safe_load(raw)
     book["sha256"] = hashlib.sha256(raw).hexdigest()
     book["path"] = str(path).replace("\\", "/")
-    strategies: list[tuple[str, dict, str, str]] = []
-    for s in book.get("strategies") or []:
-        params = dict(s.get("params") or {})
-        if s["rule"] not in rules.RULES:
-            raise KeyError(f"book rule {s['rule']} is not in strategy/rules.py")
-        strategies.append((s["rule"], params, setting_label(s["rule"], params), s["cadence"]))
-    block = book.get("all_declared")
-    if block:
-        decl, _ = load_declaration(repo_root() / block["declaration"])
-        for name, params, label in declared_settings(decl):
-            for cad in block["cadences"]:
-                strategies.append((name, params, label, cad))
-    if not strategies:
-        raise ValueError("the book lists no strategy")
-    for *_, cad in strategies:
-        if cad not in feed.WIDTH_MS:
-            raise KeyError(f"unknown timeframe {cad}")
-    if len({(lab, cad) for _, _, lab, cad in strategies}) != len(strategies):
-        raise ValueError("the book lists a strategy twice")
     if book.get("market", "crypto") != "crypto":
         raise ValueError("the paper engine handles crypto only: FX has no live feed here")
     if book.get("side", "long_flat") not in ("long_flat", "long_short"):
         raise ValueError("side must be long_flat or long_short")
     book.setdefault("side", "long_flat")
     book.setdefault("history_bars", 3000)
+    strategies: list[sp.Spec] = [sp.from_dict(d, book["side"]) for d in book.get("strategies") or []]
+    block = book.get("all_declared")
+    if block:
+        decl, _ = load_declaration(repo_root() / block["declaration"])
+        for name, params, _ in declared_settings(decl):
+            strategies += [sp.bare(name, params, cad, book["side"]) for cad in block["cadences"]]
+    if not strategies:
+        raise ValueError("the book lists no strategy")
+    if len({s.id for s in strategies}) != len(strategies):
+        raise ValueError("the book lists a strategy twice")
     book["strategies"] = strategies
     costs = load_cost_model("crypto")
     book["rate"] = (costs.fee_bps + costs.slippage_bps + costs.half_spread_bps) / _BPS
@@ -133,7 +126,9 @@ class Sleeve:
 
     @property
     def key(self) -> str:
-        return f"{self.label}|{self.cadence}|{self.instrument}"
+        """``<spec id>|<instrument>``. ``label`` is the spec id without its timeframe."""
+        head, _, rest = self.label.partition("|")
+        return "|".join([head, self.cadence] + ([rest] if rest else []) + [self.instrument])
 
     def on_open(self, ts_open: int, price: float, rate: float) -> list[dict]:
         """A new bar opens: fill the pending target at ``price``."""
@@ -226,52 +221,75 @@ class Sleeve:
         return self
 
 
-def decide(rule_name: str, params: dict, hist: feed.Bars) -> int:
-    """The rule's reading at the last bar of ``hist``: +1, 0 or -1."""
-    state, _ = rules.compute(rule_name, params, hist)
-    return int(state[-1])
+def sleeve_name(spec: sp.Spec) -> str:
+    """The spec id without its timeframe: the setting label for a bare spec."""
+    head, _, rest = spec.id.partition("|" + spec.cadence)
+    return head + rest
 
 
-def applicable(rule_name: str, bars: feed.Bars) -> bool:
-    return all(c in bars for c in ("open", "high", "low", "close") + rules.RULES[rule_name].needs)
+class History:
+    """Closed bars of several series, seen as they stood at one moment.
+
+    ``at(now_ms, keep)`` returns a getter that hands a spec at most ``keep``
+    bars of any series, none of them closing after ``now_ms``. That getter is
+    the only door a decision has to the data.
+    """
+
+    def __init__(self, series: dict[tuple[str, str], feed.Bars | None]):
+        self.series = series
+
+    def full(self, instrument: str, cadence: str) -> feed.Bars | None:
+        return self.series.get((instrument, cadence))
+
+    def at(self, now_ms: int, keep: int):
+        def get(instrument: str, cadence: str) -> feed.Bars | None:
+            b = self.series.get((instrument, cadence))
+            if b is None:
+                return None
+            hi = int(np.searchsorted(b["ts_ms"], now_ms, side="right"))
+            return feed.cut(b, max(0, hi - keep), hi)
+        return get
 
 
 # --------------------------------------------------------------------------
 # replay
 # --------------------------------------------------------------------------
 
-def replay_series(bars: feed.Bars, settings: list[tuple[str, dict, str]], cadence: str, instrument: str,
-                  start_ms: int, history_bars: int, rate: float, side: str) -> dict:
-    """Walk one instrument's bars forward from ``start_ms`` for every setting.
+def replay_series(hist: History, specs: list[sp.Spec], cadence: str, instrument: str,
+                  start_ms: int, history_bars: int, rate: float) -> dict:
+    """Walk one instrument's bars forward from ``start_ms`` for every spec of
+    one timeframe.
 
-    ``bars`` holds the history before the slice as well. At each bar the rule
-    is handed the last ``history_bars`` bars ending at that bar and nothing
-    later. Returns the sleeves and, per setting, how many of the bar-by-bar
-    readings differ from one pass over all of ``bars``.
+    ``hist`` holds the history before the slice as well, and any other series
+    a gate reads. At each bar a spec is handed the last ``history_bars`` bars
+    of each series that had closed by that bar's close, and nothing later.
+    Returns the sleeves and, per spec, how many of the bar-by-bar readings
+    differ from one pass over all of the history.
     """
+    bars = hist.full(instrument, cadence)
     ts, ts_open, open_, close = bars["ts_ms"], bars["ts_open_ms"], bars["open"], bars["close"]
     n = feed.size(bars)
     i0 = int(np.searchsorted(ts, start_ms, side="right"))
-    live = [(nm, pr, lab) for nm, pr, lab in settings if applicable(nm, bars)]
-    sleeves = [Sleeve(lab, cadence, instrument, side) for _, _, lab in live]
+    live = [s for s in specs if sp.usable(s, instrument, hist.full)]
+    sleeves = [Sleeve(sleeve_name(s), cadence, instrument, s.side) for s in live]
     stepped = np.zeros((len(live), max(n - i0, 0)), dtype=np.int8)
     for t in range(i0, n):
-        hist = feed.cut(bars, max(0, t + 1 - history_bars), t + 1)
-        for s, (nm, pr, _) in enumerate(live):
-            sl = sleeves[s]
+        get = hist.at(int(ts[t]), history_bars)
+        for k, s in enumerate(live):
+            sl = sleeves[k]
             if t > i0:
                 sl.on_open(int(ts_open[t]), float(open_[t]), rate)
             else:
                 sl.opened_ts = int(ts_open[t])          # the engine starts here, flat
                 if t > 0:
                     sl.last_close = float(close[t - 1])
-            st = decide(nm, pr, hist)
-            stepped[s, t - i0] = st
+            st = sp.reading(s, instrument, get)
+            stepped[k, t - i0] = st
             sl.on_close(int(ts[t]), float(open_[t]), float(close[t]), st)
     mismatch, first_bad = [], []
-    for s, (nm, pr, _) in enumerate(live):
-        one_pass, _ = rules.compute(nm, pr, bars)
-        bad = np.flatnonzero(one_pass[i0:] != stepped[s])
+    for k, s in enumerate(live):
+        one_pass, _ = sp.evaluate(s, instrument, hist.full)
+        bad = np.flatnonzero(one_pass[i0:] != stepped[k])
         mismatch.append(int(bad.size))
         first_bad.append(int(ts[i0 + bad[0]]) if bad.size else 0)
     # buy and hold through the same accounting: in from the second slice bar
@@ -282,7 +300,7 @@ def replay_series(bars: feed.Bars, settings: list[tuple[str, dict, str]], cadenc
         intra[1:] = close[i0 + 1:] / open_[i0 + 1:] - 1.0
     bh_net, _, _ = account(np.ones(n - i0), gap, intra, np.full(n - i0, rate))
     return {"sleeves": sleeves, "mismatch": mismatch, "first_bad": first_bad,
-            "bh_wealth": float(np.prod(1.0 + bh_net)), "i0": i0, "families": [rules.RULES[nm].family for nm, _, _ in live]}
+            "bh_wealth": float(np.prod(1.0 + bh_net)), "i0": i0, "families": [s.family for s in live]}
 
 
 def _history(source: str, root: Path, instrument: str, cadence: str, start_ms: int, end_ms: int, history_bars: int,
@@ -294,13 +312,19 @@ def _history(source: str, root: Path, instrument: str, cadence: str, start_ms: i
 
 
 def _replay_task(task: dict) -> dict:
-    bars = _history(task["source"], Path(task["root"]), task["instrument"], task["cadence"], task["start_ms"],
-                    task["end_ms"], task["history_bars"], task.get("now_ms"))
+    specs = [sp.from_dict(d) for d in task["specs"]]
+    series: dict = {}
+    for s in specs:
+        for inst, cad in sp.series_needed(s, task["instrument"]):
+            if (inst, cad) not in series:
+                series[(inst, cad)] = _history(task["source"], Path(task["root"]), inst, cad, task["start_ms"],
+                                               task["end_ms"], task["history_bars"], task.get("now_ms"))
+    bars = series.get((task["instrument"], task["cadence"]))
     out = {"cadence": task["cadence"], "instrument": task["instrument"], "sleeves": [], "trades": [], "changes": [], "bars": None}
     if bars is None or feed.size(bars) == 0 or bars["ts_ms"][-1] <= task["start_ms"]:
         return out
-    res = replay_series(bars, task["settings"], task["cadence"], task["instrument"], task["start_ms"],
-                        task["history_bars"], task["rate"], task["side"])
+    res = replay_series(History(series), specs, task["cadence"], task["instrument"], task["start_ms"],
+                        task["history_bars"], task["rate"])
     i0 = res["i0"]
     out["bars"] = {k: v[i0:] for k, v in bars.items() if k in ("ts_open_ms", "ts_ms", "open", "high", "low", "close")}
     out["history_before"] = i0
@@ -323,10 +347,10 @@ def _git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=repo_root(), capture_output=True, text=True).stdout.strip()
 
 
-def _settings_by_cadence(book: dict) -> dict[str, list[tuple[str, dict, str]]]:
+def _specs_by_cadence(book: dict) -> dict[str, list[sp.Spec]]:
     by: dict[str, list] = {}
-    for name, params, label, cad in book["strategies"]:
-        by.setdefault(cad, []).append((name, params, label))
+    for s in book["strategies"]:
+        by.setdefault(s.cadence, []).append(s)
     return by
 
 
@@ -354,11 +378,11 @@ def cadence_table(sleeves: pl.DataFrame) -> pl.DataFrame:
 
 
 def replay(book: dict, source: str, start_ms: int, end_ms: int, root: Path, out_dir: Path, workers: int) -> dict:
-    by = _settings_by_cadence(book)
+    by = _specs_by_cadence(book)
     now = feed.binance_now_ms() if source == "binance" else None
-    tasks = [{"source": source, "root": str(root), "instrument": inst, "cadence": cad, "settings": sets,
+    tasks = [{"source": source, "root": str(root), "instrument": inst, "cadence": cad, "specs": [s.to_dict() | {"side": s.side} for s in sets],
               "start_ms": start_ms, "end_ms": end_ms, "history_bars": int(book["history_bars"]),
-              "rate": book["rate"], "side": book["side"], "now_ms": now}
+              "rate": book["rate"], "now_ms": now}
              for cad, sets in by.items() for inst in book["instruments"]]
     tasks.sort(key=lambda t: feed.WIDTH_MS[t["cadence"]])            # the long ones first
     t0 = time.time()
@@ -532,20 +556,29 @@ def live_tick(book: dict, out: str = "runs/paper", now_ms: int | None = None, fe
     now = feed.binance_now_ms() if now_ms is None else int(now_ms)
     W = int(book["history_bars"])
     events: list[dict] = []
-    by = _settings_by_cadence(book)
+    by = _specs_by_cadence(book)
+    seen: dict[tuple[str, str], tuple] = {}
+
+    def series(inst: str, cad: str) -> tuple:
+        if (inst, cad) not in seen:
+            seen[(inst, cad)] = live_bars(d, inst, cad, W, now, fetch)
+        return seen[(inst, cad)]
+
     for cad, sets in by.items():
         width = feed.WIDTH_MS[cad]
         for inst in book["instruments"]:
-            if not _due(saved, [f"{label}|{cad}|{inst}" for _, _, label in sets], width, now):
+            if not _due(saved, [f"{s.id}|{inst}" for s in sets], width, now):
                 continue                                             # no bar of this timeframe has closed since the last tick
-            bars, forming = live_bars(d, inst, cad, W, now, fetch)
+            bars, forming = series(inst, cad)
             n = feed.size(bars)
             if n == 0:
                 continue
-            for name, params, label in sets:
-                if not applicable(name, bars):
+            for s in sets:
+                hist = History({key: series(*key)[0] for key in sp.series_needed(s, inst)})
+                if not sp.usable(s, inst, hist.full):
                     continue
-                sl = Sleeve(label, cad, inst, book["side"])
+                label = sleeve_name(s)
+                sl = Sleeve(label, cad, inst, s.side)
                 first_tick = sl.key not in saved["sleeves"]
                 if first_tick:
                     sl.last_ts, sl.last_close = int(bars["ts_ms"][-1]), float(bars["close"][-1])
@@ -558,7 +591,7 @@ def live_tick(book: dict, out: str = "runs/paper", now_ms: int | None = None, fe
                         if int(bars["ts_open_ms"][t]) > sl.opened_ts:
                             late = now - int(bars["ts_open_ms"][t]) > width
                             new += [{**e, "late": late} for e in sl.on_open(int(bars["ts_open_ms"][t]), float(bars["open"][t]), book["rate"])]
-                        st = decide(name, params, feed.cut(bars, max(0, t + 1 - W), t + 1))
+                        st = sp.reading(s, inst, hist.at(int(bars["ts_ms"][t]), W))
                         new += sl.on_close(int(bars["ts_ms"][t]), float(bars["open"][t]), float(bars["close"][t]), st)
                     if forming and forming["ts_open_ms"] > sl.opened_ts:
                         new += [{**e, "late": False} for e in sl.on_open(forming["ts_open_ms"], forming["open"], book["rate"])]
@@ -656,7 +689,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[tick] {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC: {len(events)} events", flush=True)
             if not args.loop:
                 return 0
-            width = min(feed.WIDTH_MS[c] for *_, c in book["strategies"]) / 1000.0
+            width = min(feed.WIDTH_MS[s.cadence] for s in book["strategies"]) / 1000.0
             time.sleep(width - (time.time() % width) + 3.0)      # just after the next close of the fastest timeframe
 
     block = book.get("replay") or {}

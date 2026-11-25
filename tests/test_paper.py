@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from strategy import feed, paper, rules
+from strategy import spec as sp
 from strategy.census import account, accounting_arrays, side_target
 
 W5 = 5 * 60_000
@@ -69,19 +70,28 @@ def test_round_trips_compound_to_the_sleeve_wealth():
         assert t["gross"] == pytest.approx(bars["open"][j] / bars["open"][i] - 1.0)
 
 
-SETTINGS = [("sma_cross", {"fast": 5, "slow": 20}, "sma_cross(5,20)"),
-            ("donchian", {"entry": 20, "exit": 10}, "donchian(20,10)"),
-            ("rsi_revert", {"n": 14, "lo": 30.0, "hi": 70.0, "mid": 50.0}, "rsi_revert(14,30,70,50)"),
-            ("taker_ratio", {"n": 14}, "taker_ratio(14)")]
+SPECS = [sp.bare("sma_cross", {"fast": 5, "slow": 20}, "time_5m"),
+         sp.bare("donchian", {"entry": 20, "exit": 10}, "time_5m"),
+         sp.bare("rsi_revert", {"n": 14, "lo": 30.0, "hi": 70.0, "mid": 50.0}, "time_5m"),
+         sp.bare("taker_ratio", {"n": 14}, "time_5m"),
+         sp.from_dict({"rule": "sma_cross", "params": {"fast": 5, "slow": 20}, "cadence": "time_5m", "confirm": 2,
+                       "gates": [{"rule": "roc", "params": {"n": 6}, "cadence": "time_15m"}],
+                       "hold": {"min_hold": 3, "cooldown": 2},
+                       "exits": [{"kind": "time_stop", "bars": 25}, {"kind": "trail_atr", "n": 14, "k": 2.0}]})]
+
+
+def hist_of(bars: dict, upto: int | None = None) -> paper.History:
+    b = bars if upto is None else feed.cut(bars, 0, upto)
+    return paper.History({("T", "time_5m"): b, ("T", "time_15m"): feed.aggregate(b, 3 * W5)})
 
 
 def test_replay_equals_one_pass_and_never_reads_ahead():
     bars = make_bars(n=700)
     start = int(bars["ts_ms"][299])
-    full = paper.replay_series(bars, SETTINGS, "time_5m", "T", start, 3000, 0.0012, "long_flat")
-    assert full["mismatch"] == [0, 0, 0, 0]
-    assert sum(len(s.trips) for s in full["sleeves"]) > 10
-    short = paper.replay_series(feed.cut(bars, 0, 500), SETTINGS, "time_5m", "T", start, 3000, 0.0012, "long_flat")
+    full = paper.replay_series(hist_of(bars), SPECS, "time_5m", "T", start, 3000, 0.0012)
+    assert full["mismatch"] == [0, 0, 0, 0, 0]
+    assert sum(len(s.trips) for s in full["sleeves"]) > 10 and len(full["sleeves"][4].trips) > 2
+    short = paper.replay_series(hist_of(bars, 500), SPECS, "time_5m", "T", start, 3000, 0.0012)
     cut_ts = int(bars["ts_open_ms"][499])
     for a, b in zip(full["sleeves"], short["sleeves"]):           # removing later bars changes no earlier trade
         early = [t for t in a.trips if t["exit_ts"] <= cut_ts]
@@ -98,8 +108,8 @@ def test_a_rule_that_reads_ahead_is_caught_by_the_replay():
     rules.RULES["_peek"] = rules.RuleSpec("_peek", "control", peek, (), "")
     try:
         bars = make_bars(n=400)
-        res = paper.replay_series(bars, [("_peek", {"n": 1}, "_peek(1)")], "time_5m", "T", int(bars["ts_ms"][199]),
-                                  3000, 0.0012, "long_flat")
+        res = paper.replay_series(hist_of(bars), [sp.bare("_peek", {"n": 1}, "time_5m")], "time_5m", "T",
+                                  int(bars["ts_ms"][199]), 3000, 0.0012)
         assert res["mismatch"][0] > 50
     finally:
         del rules.RULES["_peek"]
@@ -140,14 +150,20 @@ strategies:
   - {rule: sma_cross, params: {fast: 5, slow: 20}, cadence: time_5m}
   - {rule: rsi_revert, params: {n: 14, lo: 30.0, hi: 70.0, mid: 50.0}, cadence: time_5m}
   - {rule: sma_cross, params: {fast: 5, slow: 20}, cadence: time_15m}
+  - rule: sma_cross
+    params: {fast: 5, slow: 20}
+    cadence: time_5m
+    gates: [{rule: roc, params: {n: 6}, cadence: time_15m}]
+    exits: [{kind: trail_atr, n: 14, k: 2.0}]
 replay: {source: gold, data_root: data/u10, slice_days: 14, earliest_start: "2020-05-01", latest_start: "2020-12-17"}
 """
 
 
 def test_book_loads_and_draws_its_slice_from_its_own_hash(tmp_path):
     book = _book(tmp_path, BOOK)
-    assert [(lab, cad) for _, _, lab, cad in book["strategies"]] == [
-        ("sma_cross(5,20)", "time_5m"), ("rsi_revert(14,30,70,50)", "time_5m"), ("sma_cross(5,20)", "time_15m")]
+    assert [x.id for x in book["strategies"]] == [
+        "sma_cross(5,20)|time_5m", "rsi_revert(14,30,70,50)|time_5m", "sma_cross(5,20)|time_15m",
+        "sma_cross(5,20)|time_5m|gate[roc(6)@15m]|exit[trail_atr(14,2)]"]
     assert book["rate"] > 0
     a, b = paper.drawn_slice(book)
     assert feed.ms("2020-05-01") <= a <= feed.ms("2020-12-17") and b - a == 14 * 86_400_000
@@ -177,10 +193,11 @@ def test_live_ticks_do_what_the_replay_does(tmp_path):
         events += paper.live_tick(book, out, now_ms=int(fine["ts_ms"][k]) + 2_000, fetch=fetch)
     state = json.loads((tmp_path / "runs" / "test_book" / "live" / "state.json").read_text())
     start = int(fine["ts_ms"][k0])
-    for name, params, label, cad in book["strategies"]:
+    for spec in book["strategies"]:
+        cad = spec.cadence
         b = series[cad]
-        upto = feed.cut(b, 0, int(np.searchsorted(b["ts_ms"], fine["ts_ms"][k1], side="right")))
-        ref = paper.replay_series(upto, [(name, params, label)], cad, "T", start, 3000, book["rate"], "long_flat")["sleeves"][0]
+        seen = {("T", c): feed.cut(x, 0, int(np.searchsorted(x["ts_ms"], fine["ts_ms"][k1], side="right"))) for c, x in series.items()}
+        ref = paper.replay_series(paper.History(seen), [spec], cad, "T", start, 3000, book["rate"])["sleeves"][0]
         got = state["sleeves"][ref.key]
         nxt = int(np.searchsorted(b["ts_open_ms"], fine["ts_ms"][k1] + 2_000, side="right")) - 1
         if b["ts_open_ms"][nxt] > ref.opened_ts:                  # the live loop has also filled the bar now forming
@@ -191,6 +208,6 @@ def test_live_ticks_do_what_the_replay_does(tmp_path):
         assert got["wealth"] == pytest.approx(ref.wealth, rel=1e-9)
     assert any(e.get("late") for e in events) and any(e["event"] == "start" for e in events)
     lines = paper.status_lines(book, out)
-    assert "3 sleeves" in lines[0] and "book wealth" in lines[-1]
+    assert "4 sleeves" in lines[0] and "book wealth" in lines[-1]
     for e in events:
         assert paper.event_line(e)

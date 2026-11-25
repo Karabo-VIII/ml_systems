@@ -1,0 +1,61 @@
+# CARRY-FORWARD TEST -- the ranking frozen on 2020, unchanged, on later years.
+#
+# The 2020 census froze 71 strategies on its discovery months and validated 17
+# on its sealed months (config/static_2020_v1_crypto_freeze.yaml). Every one
+# of those numbers came from 2020, a year the earlier projects had also read.
+# This file declares the first read of years this tree has not touched:
+# the same rules, the same settings, the same timeframes, nothing re-chosen.
+#
+# Committed BEFORE any 2021 or 2022 result exists. strategy/surface.py refuses
+# an uncommitted declaration, never loads a bar after the last scored period,
+# and scores a sealed period only with --unseal and a committed freeze file.
+
+id: static_carry_v1
+declared_utc: "2026-11-26"
+owner_directive: >-
+  2026-11-26: explore the static layer thoroughly and methodically; diligent
+  discovery, not number-hunting.
+
+source: klines            # Binance spot REST klines through strategy/feed.py (cache: runs/klines/)
+source_note: >-
+  Venue klines, not pipeline gold: the pipeline has built 2020 only. On 2020
+  the two are the same rows: this runner on klines reproduces the census
+  exactly (3,200 strategy-coin results at 30m, 1h, 4h and 8h, wealth and
+  shift p-value identical).
+history_start: "2020-01-01"   # one continuous history, so slow rules are warm when a period starts
+side: long_flat
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+cadences: [time_5m, time_30m, time_1h, time_2h, time_4h, time_6h, time_8h, time_1d]
+cadence_note: >-
+  The census timeframes without 1m: no frozen strategy is at 1m (one of 80
+  was profitable there in 2020) and a year of 1m klines per coin is 525
+  requests. 15m was never in the census, so it has no frozen list to carry.
+
+periods:
+  y2021: ["2021-01-01", "2022-01-01"]
+  y2022: ["2022-01-01", "2023-01-01"]
+sealed_periods: [y2022]
+embargo_days: 0           # whole years; nothing was chosen on them
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+null: all                 # the circular-shift test of timing, per strategy and pooled, as in the census
+
+specs:
+  census: config/strategy_static_2020.yaml     # all 640 strategies, so the frozen list has a base rate
+frozen_list: config/static_2020_v1_crypto_freeze.yaml
+
+marks:                    # per year, on the equal-weight book over eligible coins
+  C1_profit: book wealth above 1.0 over the year
+  C2_skill: pooled shift-null p-value at most 0.10 over the year
+  carried: C1 and C2
+reported:
+  - Carried, C1 and C2 counts for the 17 validated, the 71 frozen, and every other eligible strategy (the base rate).
+  - The number expected by luck for C2 (10% of each list), and the two controls.
+  - Rank correlation between 2020 discovery wealth and the year's wealth, over all eligible strategies.
+  - Book wealth, drawdown, round trips, winners and net result per round trip of each validated strategy, beside buy and hold.
+caveats:
+  - 2021 was a rising year for every coin here, so C1 is easy for a long-or-cash rule; C2 is the mark that discriminates.
+  - 2022 was a falling year. It stays sealed until a freeze of everything to be tested on it is committed, so it is read once.
+  - 2023 and later are not fetched and not read.
+  - Ten coins move largely together (about 2.4 independent in 2020), so breadth across coins is weaker evidence than it looks.

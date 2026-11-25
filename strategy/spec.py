@@ -1,0 +1,342 @@
+"""Strategy spec v1: one declarative form for any strategy, and one reader.
+
+A spec is plain data (a yaml mapping). The census, the replay and the live
+paper loop all turn it into positions through ``evaluate`` below, so a
+strategy written once runs everywhere, whether or not it is a candidate.
+
+    rule: sma_cross                 # a rule in strategy/rules.py
+    params: {fast: 10, slow: 50}
+    cadence: time_15m
+    side: long_flat                 # long_flat (default) or long_short
+    confirm: 3                      # optional: the rule must have been on this many bars in a row
+    gates:                          # optional: every gate must be on (AND)
+      - {rule: price_sma, params: {n: 200}}                                        # same coin, same timeframe
+      - {rule: price_sma, params: {n: 50}, cadence: time_4h}                       # a higher timeframe
+      - {rule: price_sma, params: {n: 50}, cadence: time_1d, instrument: BTCUSDT}  # the market
+    hold: {min_hold: 12, cooldown: 6}    # optional: stay in at least 12 bars; stay out 6 bars after an exit
+    exits:                          # optional: each cuts a trade short
+      - {kind: time_stop, bars: 48}
+      - {kind: trail_atr, n: 14, k: 3.0}
+
+How the parts combine, in this order, on bars that have closed:
+
+1. The rule gives its reading on the spec's own bars.
+2. ``confirm`` keeps a reading only once it has held for that many bars.
+3. A gate is another rule, read on its own series. Its value at a bar is its
+   reading at the last gate bar that closed at or before that bar's close
+   (the as-of rule of this tree). The strategy is on only while every gate is.
+4. ``hold`` reshapes the trades: a minimum time in, and a wait after an exit.
+5. A *trade* is an unbroken run of "on". An exit ends the trade early. After
+   an exit the strategy stays out until the condition has gone off and come
+   back on. Exits are judged on closes and filled at the next open, like
+   every other decision; nothing is assumed about prices inside a bar.
+
+Gates, hold and exits need ``side: long_flat``. A bare spec (rule, params,
+cadence) is exactly a census strategy and keeps the census id
+``label|cadence``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+import numpy as np
+
+from strategy import indicators as ind
+from strategy import rules
+
+Bars = dict[str, np.ndarray]
+Getter = Callable[[str, str], Bars | None]
+
+EXIT_KINDS = {
+    "time_stop": ("bars",),          # out after this many bars in the trade
+    "trail_pct": ("pct",),           # close at or below the trade's highest close less pct
+    "trail_atr": ("n", "k"),         # close below the trade's highest close less k x ATR(n)
+    "stop_loss": ("pct",),           # close at or below the trade's first close less pct
+    "take_profit": ("pct",),         # close at or above the trade's first close plus pct
+}
+_SHORT = {"time_1m": "1m", "time_5m": "5m", "time_15m": "15m", "time_30m": "30m", "time_1h": "1h", "time_2h": "2h",
+          "time_4h": "4h", "time_6h": "6h", "time_8h": "8h", "time_1d": "1d"}
+
+
+def _fmt(v) -> str:
+    if isinstance(v, float) and v == int(v):
+        return str(int(v))
+    return str(v)
+
+
+def setting_label(rule_name: str, params: dict) -> str:
+    return f"{rule_name}({','.join(_fmt(v) for v in params.values())})"
+
+
+@dataclass(frozen=True)
+class Gate:
+    rule: str
+    params: dict
+    cadence: str | None = None
+    instrument: str | None = None
+
+    @property
+    def tag(self) -> str:
+        where = (self.instrument + ":" if self.instrument else "")
+        when = ("@" + _SHORT[self.cadence] if self.cadence else "")
+        return f"gate[{where}{setting_label(self.rule, self.params)}{when}]"
+
+
+@dataclass(frozen=True)
+class Spec:
+    rule: str
+    params: dict
+    cadence: str
+    side: str = "long_flat"
+    confirm: int = 1
+    gates: tuple = ()
+    hold: dict = field(default_factory=dict)
+    exits: tuple = ()
+
+    @property
+    def label(self) -> str:
+        return setting_label(self.rule, self.params)
+
+    @property
+    def layered(self) -> bool:
+        return bool(self.confirm > 1 or self.gates or self.hold or self.exits)
+
+    @property
+    def id(self) -> str:
+        """Canonical name. A bare spec has the census id ``label|cadence``."""
+        parts = [self.label, self.cadence]
+        if self.confirm > 1:
+            parts.append(f"confirm({self.confirm})")
+        parts += [g.tag for g in self.gates]
+        parts += [f"{k}({_fmt(v)})" for k, v in self.hold.items()]
+        parts += [f"exit[{e['kind']}({','.join(_fmt(e[a]) for a in EXIT_KINDS[e['kind']])})]" for e in self.exits]
+        return "|".join(parts)
+
+    @property
+    def family(self) -> str:
+        return rules.RULES[self.rule].family
+
+    @property
+    def sha(self) -> str:
+        """sha256 of the canonical form (sorted keys), for registries."""
+        import hashlib
+        import json
+        return hashlib.sha256(json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+    def to_dict(self) -> dict:
+        d: dict = {"rule": self.rule, "params": dict(self.params), "cadence": self.cadence}
+        if self.side != "long_flat":
+            d["side"] = self.side
+        if self.confirm > 1:
+            d["confirm"] = self.confirm
+        if self.gates:
+            d["gates"] = [{"rule": g.rule, "params": dict(g.params), **({"cadence": g.cadence} if g.cadence else {}),
+                           **({"instrument": g.instrument} if g.instrument else {})} for g in self.gates]
+        if self.hold:
+            d["hold"] = dict(self.hold)
+        if self.exits:
+            d["exits"] = [dict(e) for e in self.exits]
+        return d
+
+
+def from_dict(d: dict, side: str | None = None) -> Spec:
+    """Read and check one spec. ``side`` is the book's default."""
+    known = {"rule", "params", "cadence", "side", "confirm", "gates", "hold", "exits"}
+    extra = set(d) - known
+    if extra:
+        raise KeyError(f"unknown spec keys {sorted(extra)}")
+    if d["rule"] not in rules.RULES:
+        raise KeyError(f"rule {d['rule']} is not in strategy/rules.py")
+    if d["cadence"] not in _SHORT:
+        raise KeyError(f"unknown timeframe {d['cadence']}")
+    gates = []
+    for g in d.get("gates") or []:
+        if set(g) - {"rule", "params", "cadence", "instrument"}:
+            raise KeyError(f"unknown gate keys in {g}")
+        if g["rule"] not in rules.RULES:
+            raise KeyError(f"gate rule {g['rule']} is not in strategy/rules.py")
+        if g.get("cadence") and g["cadence"] not in _SHORT:
+            raise KeyError(f"unknown gate timeframe {g['cadence']}")
+        gates.append(Gate(g["rule"], dict(g.get("params") or {}), g.get("cadence"), g.get("instrument")))
+    exits = []
+    for e in d.get("exits") or []:
+        if e.get("kind") not in EXIT_KINDS:
+            raise KeyError(f"unknown exit kind {e.get('kind')}; known: {sorted(EXIT_KINDS)}")
+        missing = [a for a in EXIT_KINDS[e["kind"]] if a not in e]
+        if missing or set(e) - {"kind", *EXIT_KINDS[e["kind"]]}:
+            raise KeyError(f"exit {e['kind']} takes exactly {EXIT_KINDS[e['kind']]}")
+        exits.append(dict(e))
+    hold = dict(d.get("hold") or {})
+    if set(hold) - {"min_hold", "cooldown"}:
+        raise KeyError("hold takes min_hold and cooldown")
+    spec = Spec(d["rule"], dict(d.get("params") or {}), d["cadence"], d.get("side") or side or "long_flat",
+                int(d.get("confirm") or 1), tuple(gates), hold, tuple(exits))
+    if spec.side not in ("long_flat", "long_short"):
+        raise ValueError("side must be long_flat or long_short")
+    if spec.layered and spec.side != "long_flat":
+        raise ValueError("confirm, gates, hold and exits need side: long_flat")
+    return spec
+
+
+def bare(rule_name: str, params: dict, cadence: str, side: str = "long_flat") -> Spec:
+    return Spec(rule_name, dict(params), cadence, side)
+
+
+def series_needed(spec: Spec, instrument: str) -> list[tuple[str, str]]:
+    """Every (instrument, timeframe) the spec reads, its own bars first."""
+    out = [(instrument, spec.cadence)]
+    for g in spec.gates:
+        key = (g.instrument or instrument, g.cadence or spec.cadence)
+        if key not in out:
+            out.append(key)
+    return out
+
+
+def columns_needed(spec: Spec) -> tuple[str, ...]:
+    return ("open", "high", "low", "close") + rules.RULES[spec.rule].needs
+
+
+# --------------------------------------------------------------------------
+# run arithmetic, exact
+# --------------------------------------------------------------------------
+
+def run_starts(on: np.ndarray) -> np.ndarray:
+    """For each bar, the index of the first bar of the run of ``on`` it is in
+    (meaningless where ``on`` is False)."""
+    idx = np.arange(on.size)
+    first = on & ~np.r_[False, on[:-1]]
+    return np.maximum.accumulate(np.where(first, idx, 0))
+
+
+def _seg_cummax(x: np.ndarray, start: np.ndarray) -> np.ndarray:
+    """Running maximum of ``x`` that restarts at every new value of
+    ``start``. Done on integer ranks, so it is exact and gives the same
+    answer on a shorter history."""
+    u, inv = np.unique(x, return_inverse=True)
+    seg = np.cumsum(np.r_[0, start[1:] != start[:-1]]).astype(np.int64)
+    k = inv.astype(np.int64) + seg * (u.size + 1)
+    return u[np.maximum.accumulate(k) - seg * (u.size + 1)]
+
+
+def apply_hold(on: np.ndarray, min_hold: int = 0, cooldown: int = 0) -> np.ndarray:
+    """Stay in at least ``min_hold`` bars from an entry, and stay out
+    ``cooldown`` bars after an exit. One pass over the changes of ``on``."""
+    if not (min_hold or cooldown) or not on.any():
+        return on.copy()
+    out = np.zeros(on.size, dtype=bool)
+    n = on.size
+    edges = np.flatnonzero(on != np.r_[False, on[:-1]])          # starts and ends alternate
+    starts, ends = edges[0::2], np.r_[edges[1::2], n][: edges[0::2].size]
+    in_until = -1                                                 # first bar we are out again
+    free_at = 0                                                   # first bar an entry is allowed
+    for s, e in zip(starts, ends):
+        if s <= in_until:                                         # still in from the last entry
+            in_until = max(in_until, e)
+            out[s:in_until] = True
+            free_at = in_until + cooldown
+            continue
+        s2 = max(s, free_at)
+        if s2 >= e:
+            continue                                              # the whole run falls in the wait
+        in_until = max(e, s2 + min_hold) if min_hold else e
+        in_until = min(in_until, n)
+        out[s2:in_until] = True
+        free_at = in_until + cooldown
+    return out
+
+
+def apply_exits(on: np.ndarray, bars: Bars, exits: tuple) -> tuple[np.ndarray, np.ndarray]:
+    """Cut each run of ``on`` at its first exit. Returns (position, ok) where
+    ``ok`` is False on bars whose exit inputs are still warming up."""
+    ok = np.ones(on.size, dtype=bool)
+    if not exits or not on.any():
+        return on.copy(), ok
+    start = run_starts(on)
+    close = bars["close"]
+    bars_in = np.arange(on.size) - start
+    hit = np.zeros(on.size, dtype=bool)
+    hwm = None
+    for e in exits:
+        kind = e["kind"]
+        if kind == "time_stop":
+            hit |= bars_in >= int(e["bars"])
+            continue
+        if kind in ("trail_pct", "trail_atr") and hwm is None:
+            hwm = _seg_cummax(np.where(on, close, -np.inf), start)
+        if kind == "trail_pct":
+            hit |= close <= hwm * (1.0 - float(e["pct"]))
+        elif kind == "trail_atr":
+            a = ind.atr(bars["high"], bars["low"], close, int(e["n"]))
+            ok &= np.isfinite(a)
+            hit |= np.isfinite(a) & (close < hwm - float(e["k"]) * np.where(np.isfinite(a), a, 0.0))
+        elif kind == "stop_loss":
+            hit |= close <= close[start] * (1.0 - float(e["pct"]))
+        elif kind == "take_profit":
+            hit |= close >= close[start] * (1.0 + float(e["pct"]))
+    hit &= on
+    done = _seg_cummax(hit.astype(np.float64), start) > 0          # once out, out for the rest of the run
+    return on & ~done, ok
+
+
+# --------------------------------------------------------------------------
+# the reader
+# --------------------------------------------------------------------------
+
+def evaluate(spec: Spec, instrument: str, get: Getter) -> tuple[np.ndarray, np.ndarray]:
+    """The spec's reading on every bar of its own series: ``state`` in
+    {+1, 0, -1} and ``valid`` (False while any input is warming up or a gate
+    series has no closed bar yet).
+
+    ``get(instrument, cadence)`` returns closed bars in time order, or None.
+    Hand it a history that ends now and the last element is the live reading.
+    """
+    bars = get(instrument, spec.cadence)
+    state, valid = rules.compute(spec.rule, spec.params, bars)
+    if not spec.layered:
+        return state, valid
+    on = state > 0
+    if spec.confirm > 1:
+        on &= (np.arange(on.size) - run_starts(on) + 1) >= spec.confirm
+    ok = valid.copy()
+    ts = bars["ts_ms"]
+    for g in spec.gates:
+        gb = get(g.instrument or instrument, g.cadence or spec.cadence)
+        if gb is None or gb["ts_ms"].size == 0:
+            ok[:] = False
+            continue
+        gs, gv = rules.compute(g.rule, g.params, gb)
+        at = np.searchsorted(gb["ts_ms"], ts, side="right") - 1    # last gate bar closed at or before this close
+        has = at >= 0
+        g_on = np.zeros(on.size, dtype=bool)
+        g_ok = np.zeros(on.size, dtype=bool)
+        g_on[has] = gs[at[has]] > 0
+        g_ok[has] = gv[at[has]]
+        on &= g_on
+        ok &= g_ok
+    on &= ok
+    if spec.hold:
+        on = apply_hold(on, int(spec.hold.get("min_hold", 0)), int(spec.hold.get("cooldown", 0)))
+    pos, ex_ok = apply_exits(on, bars, spec.exits)
+    ok &= ex_ok
+    pos &= ok
+    return pos.astype(np.int8), ok
+
+
+def reading(spec: Spec, instrument: str, get: Getter) -> int:
+    """The spec's reading at the last closed bar: +1, 0 or -1."""
+    state, _ = evaluate(spec, instrument, get)
+    return int(state[-1])
+
+
+def usable(spec: Spec, instrument: str, get: Getter) -> bool:
+    """Does every series the spec reads exist and carry the columns it needs?"""
+    bars = get(instrument, spec.cadence)
+    if bars is None or any(c not in bars for c in columns_needed(spec)):
+        return False
+    for g in spec.gates:
+        gb = get(g.instrument or instrument, g.cadence or spec.cadence)
+        if gb is None or any(c not in gb for c in ("open", "high", "low", "close") + rules.RULES[g.rule].needs):
+            return False
+    return True

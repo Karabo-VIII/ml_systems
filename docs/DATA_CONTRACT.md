@@ -197,6 +197,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `config/paper_book_live_demo.yaml` | Demonstration book for live paper trading on Binance bars: the census-validated rules at 30m to 4h plus one rule at 5m and 15m; sends no order |
 | `config/paper_walkthrough_2020.yaml` | Book for the two-week bar-by-bar walkthrough: every declared rule on six timeframes, the slice drawn from the file's own hash, committed before the replay |
 | `config/pipeline.yaml` | Universes, dollar thresholds, windows, lags, FX settings, and splits |
+| `config/static_carry_v1.yaml` | Declaration of the carry-forward test: the 2020 frozen ranking, unchanged, on 2021 and (sealed) 2022, from venue klines |
 | `config/static_2020_v1_crypto_freeze.yaml` | The crypto ranking frozen on the discovery months of the 2020 static census, committed before the sealed months were read |
 | `config/strategy_static_2020_neighbours.yaml` | Robustness description written after the crypto verdict: each validated rule with its lengths 25% shorter and longer; selects nothing |
 | `config/strategy_static_2020_fx.yaml` | Declaration of the 2020 static-rule census for FX: same rules and pass marks, with the weekend-bar rule, carry accrual, and tick-count volume |
@@ -246,6 +247,8 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `strategy/rank.py` | Pass marks, the frozen ranking, the sealed verdict, and the results report |
 | `strategy/rules.py` | The static rule library: one function per naive indicator rule |
 | `strategy/signals.py` | The first three strategy functions |
+| `strategy/spec.py` | Strategy spec v1: one declarative form (rule, settings, timeframe, gates, hold, exits) and the one reader the census, replay and live loop share |
+| `strategy/surface.py` | Evaluator of specs over declared periods of a multi-year history, with sealed periods and the shift test |
 | `tests/conftest.py` | Shared pytest fixtures |
 | `tests/fixtures.py` | Offline fixture builders |
 | `tests/test_artifacts.py` | Asserts every tracked file outside the archive is in this registry |
@@ -272,6 +275,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `tests/test_resume.py` | Interrupt/resume and status tests |
 | `tests/test_rules.py` | Every declared rule: no look-ahead, direction, mirror symmetry, and indicator maths |
 | `tests/test_run.py` | Offline crypto run and idempotence tests |
+| `tests/test_spec.py` | Strategy spec: round trip and naming, a bare spec equals the census rule, gates read closed bars only, hold and exits equal plain loops |
 | `tests/test_validate_run.py` | Tests for `scripts/validate_run.py` |
 <!-- end:tracked-files -->
 

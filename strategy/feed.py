@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -171,6 +172,73 @@ def binance(asset: str, bar_type: str, start_ms: int, end_ms: int, now_ms: int |
     return to_bars(df), forming
 
 
+KLINE_CACHE = "runs/klines"
+_KEEP = ["ts_open_ms", "ts_ms", "open", "high", "low", "close", "volume", "buy_volume", "sell_volume"]
+
+
+def _months(start_ms: int, end_ms: int) -> list[tuple[int, int]]:
+    a = np.datetime64(int(start_ms), "ms").astype("datetime64[M]")
+    b = np.datetime64(int(end_ms) - 1, "ms").astype("datetime64[M]")
+    out = []
+    while a <= b:
+        y, m = str(a).split("-")
+        out.append((int(y), int(m)))
+        a += 1
+    return out
+
+
+def klines_month(cache: Path, asset: str, bar_type: str, year: int, month: int) -> pl.DataFrame:
+    """One calendar month of venue klines (those that open in the month),
+    read from the cache or fetched. A month is cached once it ended more
+    than a day ago; the file is written to a temp name and renamed."""
+    path = Path(cache) / INTERVAL[bar_type] / f"{asset}_{year:04d}-{month:02d}.parquet"
+    if path.is_file():
+        return pl.read_parquet(path)
+    a = ms(f"{year:04d}-{month:02d}-01")
+    b = ms(f"{year + (month == 12):04d}-{month % 12 + 1:02d}-01")
+    df = binance_frame(asset, bar_type, a, b).select(_KEEP)
+    if b + 86_400_000 < int(time.time() * 1000):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+        df.write_parquet(tmp)
+        try:
+            tmp.replace(path)
+        except OSError:                       # another process wrote the same month first
+            if not path.is_file():
+                raise
+            tmp.unlink(missing_ok=True)
+    return df
+
+
+def klines(asset: str, bar_type: str, start_ms: int, end_ms: int, cache: Path | None = None) -> Bars | None:
+    """Closed venue klines with ``start_ms < ts_ms <= end_ms`` for a past
+    period, through the monthly cache. None when the venue has none."""
+    cache = Path(cache) if cache else repo_root() / KLINE_CACHE
+    width = WIDTH_MS[bar_type]
+    first_open = -(-(start_ms - width + 1) // width) * width          # the first bar that closes after start_ms
+    parts = [klines_month(cache, asset, bar_type, y, m) for y, m in _months(first_open, end_ms)]
+    parts = [p for p in parts if p.height]
+    if not parts:
+        return None
+    df = pl.concat(parts, how="vertical").filter((pl.col("ts_ms") > start_ms) & (pl.col("ts_ms") <= end_ms)).sort("ts_ms")
+    return to_bars(df) if df.height else None
+
+
+def prefetch(assets: list[str], cadences: list[str], start_ms: int, end_ms: int, cache: Path | None = None, workers: int = 6) -> int:
+    """Fill the monthly cache for a period. Returns the number of month files touched."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    cache = Path(cache) if cache else repo_root() / KLINE_CACHE
+    tasks = [(a, c, y, m) for c in cadences for a in assets for y, m in _months(start_ms, end_ms)]
+    done = 0
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for _ in pool.map(lambda t: klines_month(cache, *t), tasks):
+            done += 1
+            if done % 100 == 0 or done == len(tasks):
+                print(f"[klines] {done}/{len(tasks)} month files", flush=True)
+    return done
+
+
 def compare(ours: Bars, venue: Bars) -> dict:
     """Bar-for-bar agreement of two sources on their common stamps."""
     a = pl.DataFrame({k: v for k, v in ours.items()})
@@ -198,7 +266,15 @@ def main(argv: list[str] | None = None) -> int:
     ck.add_argument("--cadences", nargs="+", required=True)
     ck.add_argument("--start", required=True)
     ck.add_argument("--end", required=True)
+    ft = sub.add_parser("fetch", help="fill the monthly kline cache for a period")
+    ft.add_argument("--assets", nargs="+", required=True)
+    ft.add_argument("--cadences", nargs="+", required=True)
+    ft.add_argument("--start", required=True)
+    ft.add_argument("--end", required=True)
     args = ap.parse_args(argv)
+    if args.cmd == "fetch":
+        prefetch(args.assets, args.cadences, ms(args.start), ms(args.end))
+        return 0
     root = repo_root() / args.root
     a, b = ms(args.start), ms(args.end)
     now = binance_now_ms()
