@@ -9,6 +9,7 @@ PRODUCER = "pipeline"
 CORE_BAR_TYPES: tuple[str, ...] = (
     "time_1m",
     "time_5m",
+    "time_15m",
     "time_30m",
     "time_1h",
     "time_2h",
@@ -27,6 +28,7 @@ OMITTED_BAR_TYPES: tuple[str, ...] = ("dib", "runs_tick", "runs_volume", "range"
 TIME_WIDTH_MS: dict[str, int] = {
     "time_1m": 60_000,
     "time_5m": 5 * 60_000,
+    "time_15m": 15 * 60_000,
     "time_30m": 30 * 60_000,
     "time_1h": 60 * 60_000,
     "time_2h": 2 * 60 * 60_000,

@@ -52,7 +52,7 @@ OKX_HISTORY = "https://www.okx.com/api/v5/market/history-candles"
 KUCOIN_CANDLES = "https://api.kucoin.com/api/v1/market/candles"
 
 REST_INTERVAL = {
-    "time_1m": "1m", "time_5m": "5m", "time_30m": "30m", "time_1h": "1h", "time_2h": "2h",
+    "time_1m": "1m", "time_5m": "5m", "time_15m": "15m", "time_30m": "30m", "time_1h": "1h", "time_2h": "2h",
     "time_4h": "4h", "time_6h": "6h", "time_8h": "8h", "time_1d": "1d",
 }
 REST_LIMIT = 1000

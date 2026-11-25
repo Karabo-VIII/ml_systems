@@ -144,11 +144,10 @@ def test_gap_list_and_btc_hole():
     assert int(bars["n_trades"].sum()) == trades.height
 
 
-def test_canonical_cadences_drop_15m_and_align_to_utc_midnight():
+def test_canonical_cadences_align_to_utc_midnight():
+    """2.6.0 builds 15m again (2.1.0 had dropped it from the list; nothing technical kept it out)."""
     from pipeline.constants import CORE_BAR_TYPES, DAY_MS, TIME_WIDTH_MS
-    assert "time_15m" not in TIME_WIDTH_MS
-    assert "time_15m" not in CORE_BAR_TYPES
-    for name in ("time_30m", "time_2h", "time_6h", "time_8h"):
+    for name in ("time_15m", "time_30m", "time_2h", "time_6h", "time_8h"):
         assert name in TIME_WIDTH_MS
         assert name in CORE_BAR_TYPES
     assert "dollar" in CORE_BAR_TYPES
@@ -158,7 +157,7 @@ def test_canonical_cadences_drop_15m_and_align_to_utc_midnight():
     trades = _clock_trades(24 * 60, start=datetime(2024, 6, 1, 0, 0, 30, tzinfo=timezone.utc))
     one_m = trades_to_time(trades, 60_000, "BTCUSDT", "time_1m")
     midnight = int(datetime(2024, 6, 1, tzinfo=timezone.utc).timestamp() * 1000)
-    for name, expected in (("time_2h", 12), ("time_6h", 4), ("time_8h", 3), ("time_30m", 48)):
+    for name, expected in (("time_2h", 12), ("time_6h", 4), ("time_8h", 3), ("time_30m", 48), ("time_15m", 96)):
         bars = bars_to_time(one_m, TIME_WIDTH_MS[name], "BTCUSDT", name)
         assert bars.height == expected
         assert int(bars["ts_open_ms"][0]) == midnight
