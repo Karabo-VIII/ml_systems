@@ -34,6 +34,12 @@ How the parts combine, in this order, on bars that have closed:
 Gates, hold and exits need ``side: long_flat``. A bare spec (rule, params,
 cadence) is exactly a census strategy and keeps the census id
 ``label|cadence``.
+
+Two things exist for analysis only. ``rule: hold`` is always long: buy and
+hold, as a base to put a gate on. A gate with ``roll: 0.5`` has its on/off
+path moved round by that share of its series: the same amount of time in and
+the same run lengths at the wrong times, a placebo for the gate's timing. A
+rolled gate reads the future, so the paper engine refuses it.
 """
 
 from __future__ import annotations
@@ -70,18 +76,23 @@ def setting_label(rule_name: str, params: dict) -> str:
     return f"{rule_name}({','.join(_fmt(v) for v in params.values())})"
 
 
+HOLD = "hold"       # built in: always long
+
+
 @dataclass(frozen=True)
 class Gate:
     rule: str
     params: dict
     cadence: str | None = None
     instrument: str | None = None
+    roll: float = 0.0
 
     @property
     def tag(self) -> str:
         where = (self.instrument + ":" if self.instrument else "")
         when = ("@" + _SHORT[self.cadence] if self.cadence else "")
-        return f"gate[{where}{setting_label(self.rule, self.params)}{when}]"
+        placebo = (f"~roll({_fmt(self.roll)})" if self.roll else "")
+        return f"gate[{where}{setting_label(self.rule, self.params)}{when}{placebo}]"
 
 
 @dataclass(frozen=True)
@@ -116,7 +127,11 @@ class Spec:
 
     @property
     def family(self) -> str:
-        return rules.RULES[self.rule].family
+        return "control" if self.rule == HOLD else rules.RULES[self.rule].family
+
+    @property
+    def causal(self) -> bool:
+        return not any(g.roll for g in self.gates)
 
     @property
     def sha(self) -> str:
@@ -133,7 +148,8 @@ class Spec:
             d["confirm"] = self.confirm
         if self.gates:
             d["gates"] = [{"rule": g.rule, "params": dict(g.params), **({"cadence": g.cadence} if g.cadence else {}),
-                           **({"instrument": g.instrument} if g.instrument else {})} for g in self.gates]
+                           **({"instrument": g.instrument} if g.instrument else {}),
+                           **({"roll": g.roll} if g.roll else {})} for g in self.gates]
         if self.hold:
             d["hold"] = dict(self.hold)
         if self.exits:
@@ -147,19 +163,19 @@ def from_dict(d: dict, side: str | None = None) -> Spec:
     extra = set(d) - known
     if extra:
         raise KeyError(f"unknown spec keys {sorted(extra)}")
-    if d["rule"] not in rules.RULES:
+    if d["rule"] != HOLD and d["rule"] not in rules.RULES:
         raise KeyError(f"rule {d['rule']} is not in strategy/rules.py")
     if d["cadence"] not in _SHORT:
         raise KeyError(f"unknown timeframe {d['cadence']}")
     gates = []
     for g in d.get("gates") or []:
-        if set(g) - {"rule", "params", "cadence", "instrument"}:
+        if set(g) - {"rule", "params", "cadence", "instrument", "roll"}:
             raise KeyError(f"unknown gate keys in {g}")
         if g["rule"] not in rules.RULES:
             raise KeyError(f"gate rule {g['rule']} is not in strategy/rules.py")
         if g.get("cadence") and g["cadence"] not in _SHORT:
             raise KeyError(f"unknown gate timeframe {g['cadence']}")
-        gates.append(Gate(g["rule"], dict(g.get("params") or {}), g.get("cadence"), g.get("instrument")))
+        gates.append(Gate(g["rule"], dict(g.get("params") or {}), g.get("cadence"), g.get("instrument"), float(g.get("roll") or 0.0)))
     exits = []
     for e in d.get("exits") or []:
         if e.get("kind") not in EXIT_KINDS:
@@ -195,7 +211,7 @@ def series_needed(spec: Spec, instrument: str) -> list[tuple[str, str]]:
 
 
 def columns_needed(spec: Spec) -> tuple[str, ...]:
-    return ("open", "high", "low", "close") + rules.RULES[spec.rule].needs
+    return ("open", "high", "low", "close") + (() if spec.rule == HOLD else rules.RULES[spec.rule].needs)
 
 
 # --------------------------------------------------------------------------
@@ -293,7 +309,11 @@ def evaluate(spec: Spec, instrument: str, get: Getter) -> tuple[np.ndarray, np.n
     Hand it a history that ends now and the last element is the live reading.
     """
     bars = get(instrument, spec.cadence)
-    state, valid = rules.compute(spec.rule, spec.params, bars)
+    if spec.rule == HOLD:
+        state = np.ones(bars["close"].size, dtype=np.int8)
+        valid = np.ones(bars["close"].size, dtype=bool)
+    else:
+        state, valid = rules.compute(spec.rule, spec.params, bars)
     if not spec.layered:
         return state, valid
     on = state > 0
@@ -307,6 +327,9 @@ def evaluate(spec: Spec, instrument: str, get: Getter) -> tuple[np.ndarray, np.n
             ok[:] = False
             continue
         gs, gv = rules.compute(g.rule, g.params, gb)
+        if g.roll:                                                 # placebo: the same path at the wrong times
+            k = int(round(g.roll * gs.size))
+            gs, gv = np.roll(gs, k), np.roll(gv, k)
         at = np.searchsorted(gb["ts_ms"], ts, side="right") - 1    # last gate bar closed at or before this close
         has = at >= 0
         g_on = np.zeros(on.size, dtype=bool)

@@ -80,6 +80,8 @@ def load_book(path: Path) -> dict:
         raise ValueError("the book lists no strategy")
     if len({s.id for s in strategies}) != len(strategies):
         raise ValueError("the book lists a strategy twice")
+    if not all(s.causal for s in strategies):
+        raise ValueError("a rolled gate is a placebo that reads the future; it cannot be replayed or traded")
     book["strategies"] = strategies
     costs = load_cost_model("crypto")
     book["rate"] = (costs.fee_bps + costs.slippage_bps + costs.half_spread_bps) / _BPS

@@ -86,7 +86,16 @@ def specs_of(decl: dict) -> list[sp.Spec]:
         out.append(sp.from_dict(d, side))
     if "layers" in block:
         lay = block["layers"]
-        bases = [sp.from_dict(d, side) for d in lay["base"]]
+        if isinstance(lay["base"], str):                     # a census declaration: every setting at every cadence
+            cdecl, _ = load_declaration(repo_root() / lay["base"])
+            bases = [sp.bare(name, params, c, side) for name, params, _ in declared_settings(cdecl) for c in cadences]
+        else:
+            bases = [sp.from_dict(d, side) for d in lay["base"]]
+        skip = set(lay.get("skip_rules") or [])
+        bases = [b for b in bases if b.rule not in skip]
+        bases += [sp.from_dict({**d, "cadence": c}, side) for d in lay.get("extra_bases") or [] for c in cadences]
+        out += [b for b in bases if b.rule == sp.HOLD]       # buy and hold itself, as the base of its gated forms
+        roll = float(lay.get("placebo_roll") or 0.0)
         for b in bases:
             for vname, v in lay["variants"].items():
                 d = b.to_dict()
@@ -102,6 +111,9 @@ def specs_of(decl: dict) -> list[sp.Spec]:
                 if gates:
                     d["gates"] = gates
                 out.append(sp.from_dict(d, side))
+                if gates and roll:                           # the same variant with its gate at the wrong times
+                    d["gates"] = [{**g, "roll": roll} for g in gates]
+                    out.append(sp.from_dict(d, side))
     seen, uniq = set(), []
     for s in out:
         if s.id not in seen:

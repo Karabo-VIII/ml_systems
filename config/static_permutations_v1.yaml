@@ -1,0 +1,137 @@
+# PERMUTATION CENSUS -- settings and improvement layers of the static rules,
+# on the working timeframes, declared before any of its results exist.
+#
+# The 2020 census ran one or a few textbook settings per rule. This run asks
+# two wider questions, each over the whole rule library and not over a
+# hand-picked rule:
+#
+#   A. SETTINGS. Does a rule work over a range of lengths (a plateau), or
+#      only at one setting (a peak)? Every length of every declared setting is
+#      scaled by seven multipliers.
+#   B. LAYERS. Does a fixed improvement (a gate, a hold rule, an exit) help
+#      the rules in general? Each variant is applied to every rule at every
+#      timeframe and judged by its paired effect over all of them.
+#
+# Committed BEFORE the run. strategy/surface.py refuses an uncommitted file,
+# never loads a bar after the last scored period, and scores the sealed year
+# only with --unseal and a committed freeze file.
+
+id: static_permutations_v1
+declared_utc: "2026-11-26"
+owner_directive: >-
+  2026-11-26: strategies and indicators have permutations; explore the
+  strategy layer thoroughly and methodically, no ML; diligent discovery, not
+  number-hunting. Working timeframes 5m, 15m, 30m, 1h, 2h, 4h.
+
+prior_looks:
+  - 2020 has been read in full by the census (docs/STRATEGY_STATIC_2020.md), including its sealed months.
+  - 2021 has been read once before this run, by the carry-forward test of the unchanged 2020 ranking (config/static_carry_v1.yaml). After that read it is exploration data.
+  - The old projects swept wider grids and many of these layers on 2020 to early 2024. Their lists were read to choose WHICH layers to declare, with their old default values; no old result was used to choose a value.
+  - Known from the old records, and so expected here and not a finding: at taker fees the fast timeframes fail (the old ladder found no survivor at 30m or 1h), and a BTC trend gate lifted plain exposure as much as it lifted rules.
+  - 2022 has not been read by this tree. 2023 and later are not fetched.
+
+source: klines
+source_note: Venue klines, not pipeline gold. On 2020 this runner on klines reproduces the census exactly.
+history_start: "2020-01-01"
+side: long_flat
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+
+periods:
+  y2020: ["2020-01-01", "2021-01-01"]
+  y2021: ["2021-01-01", "2022-01-01"]
+  y2022: ["2022-01-01", "2023-01-01"]
+sealed_periods: [y2022]
+embargo_days: 0
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+  min_round_trips: 100       # pooled over coins and both discovery years; fewer is reported as "too few trades to judge"
+null: all
+
+specs:
+  # A. every declared setting with every integer length multiplied by m
+  #    (rounded, at least 2). m = 1 is the declared textbook setting.
+  grid:
+    census: config/strategy_static_2020.yaml
+    multipliers: [0.5, 0.75, 1, 1.5, 2, 3, 4]
+  # B. every declared setting (m = 1) with each variant below. Values are the
+  #    old projects' defaults or the indicator's textbook value.
+  layers:
+    base: config/strategy_static_2020.yaml
+    skip_rules: [coin_flip, dow_weekday]        # the controls stay bare
+    extra_bases: [{rule: hold, params: {}}]     # buy and hold, so each gate is also put on plain exposure
+    placebo_roll: 0.5                           # every gated variant is also run with its gate's on/off path moved round by half its series
+    htf_map: {time_5m: time_1h, time_15m: time_1h, time_30m: time_2h, time_1h: time_4h, time_2h: time_1d, time_4h: time_1d}
+    variants:
+      htf:        {gates: [{rule: price_sma, params: {n: 50}, cadence: htf}]}                        # close above SMA(50) on the higher timeframe
+      btc:        {gates: [{rule: price_sma, params: {n: 50}, cadence: time_1d, instrument: BTCUSDT}]}   # BTC above its 50-day average
+      self200:    {gates: [{rule: price_sma, params: {n: 200}}]}                                     # the coin above its own SMA(200), same timeframe
+      flow:       {gates: [{rule: taker_ratio, params: {n: 14}}]}                                    # aggressive buyers in the majority, same timeframe
+      confirm3:   {confirm: 3}
+      hold12_6:   {hold: {min_hold: 12, cooldown: 6}}
+      trail_atr3: {exits: [{kind: trail_atr, n: 14, k: 3.0}]}
+      time24:     {exits: [{kind: time_stop, bars: 24}]}
+      htf_btc:    {gates: [{rule: price_sma, params: {n: 50}, cadence: htf}, {rule: price_sma, params: {n: 50}, cadence: time_1d, instrument: BTCUSDT}]}
+      btc_trail:  {gates: [{rule: price_sma, params: {n: 50}, cadence: time_1d, instrument: BTCUSDT}], exits: [{kind: trail_atr, n: 14, k: 3.0}]}
+
+# ---- how the discovery years are read -------------------------------------
+cell_marks:                # a cell = one spec's equal-weight book over its eligible coins
+  M1_profit: book wealth above 1.0 in 2020 and in 2021, each on its own
+  M2_expectancy: net result per round trip above 0 in 2020 and in 2021, each on its own
+  M3_skill: >-
+    Fisher's combined p-value of the two yearly pooled shift-null p-values,
+    from -2 (ln p2020 + ln p2021) against chi-square with 4 degrees of
+    freedom, at most 0.01. The shift test stays inside each year. Both yearly
+    p-values are reported beside it. Expected by luck: 1% of cells.
+  M4_eligible: the eligibility block above
+  robust: M1 and M2 and M4
+
+settings_surface:          # A: one surface = one declared setting x one timeframe, its seven multipliers
+  plateau: at least 5 of the 7 cells are robust, and the m = 1 cell is one of them
+  reported: robust share, the median and the worst cell's net result per round trip, and the best multiplier (description only)
+  frozen_for_the_sealed_year: the m = 1 cell of every plateau surface that also passes M3. The textbook setting is carried, never the best cell.
+
+layer_effects:             # B: one variant at one timeframe, paired with its bare base over all rules
+  effect: variant minus base, per rule, in net result per round trip, in book wealth (log), in round trips, in worst drawdown
+  placebo: >-
+    A gate that only cuts exposure looks helpful in any falling stretch. So
+    each gated variant has a placebo, the same gate with its on/off path
+    moved round by half its series (same time in, same run lengths, wrong
+    times). The gate's TIMING value is its effect minus its placebo's effect.
+    Each gate is also put on buy and hold: a gate that lifts buy and hold as
+    much as it lifts the rules is market timing, not a better rule.
+  helps: >-
+    All of: the median paired change in net result per round trip is above 0
+    in 2020 and in 2021; at least 60% of rules improve their book wealth in
+    each year; the variant keeps the rule eligible (round trips at or above
+    the floor); and, for a gated variant, its median paired change in book
+    wealth (log) is above its placebo's in each year.
+  reported_only: the gate on buy and hold, and the change in round trips
+  frozen_for_the_sealed_year: each helping variant applied to each frozen m = 1 cell of the same timeframe
+
+multiplicity:
+  trials: every cell of A and every spec of B counts, pass or fail
+  reported: >-
+    The number of cells passing M3 against the 1% expected by luck;
+    Benjamini-Hochberg at 10% on the combined p; the share of surfaces with a plateau
+    against the share for the two controls; rank correlation of cell wealth
+    between 2020 and 2021.
+
+sealed_year:
+  rule: >-
+    2022 is read once, in one run, for the frozen lists above together with
+    the carried 2020 ranking of config/static_carry_v1.yaml, and for every
+    other cell as the base rate. The freeze file is committed first.
+  marks: book wealth above 1.0 over the scored part of 2022, and pooled shift-null p-value at most 0.10
+  embargo: >-
+    Scoring starts on 2022-01-15. A trade opened late in 2021 belongs to the
+    discovery sample, so the first 14 days of 2022 are not scored. The sealed
+    read is made through its own declaration, which names this start.
+  note: 2022 was a falling year, so a long-or-cash rule can pass only by being out of the market at the right times.
+
+not_in_this_run:
+  - Combinations of two price rules, entry-from-one-exit-from-another, voting. The flow gate is the one combination declared.
+  - Sizing (volatility targets, graded gates), which needs a book-level engine.
+  - Non-indicator books (grids, rotation, carry) and the rolling selector, which have their own declarations.
+  - A tie tolerance. Rules compare with plain > and <, and an exact tie reads as neither. That is fixed inside one computation, but two computations of the same average can differ in the last digit: 4 per million decisions differed between the bar-by-bar replay and one pass.

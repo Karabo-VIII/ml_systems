@@ -198,6 +198,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `config/paper_walkthrough_2020.yaml` | Book for the two-week bar-by-bar walkthrough: every declared rule on six timeframes, the slice drawn from the file's own hash, committed before the replay |
 | `config/pipeline.yaml` | Universes, dollar thresholds, windows, lags, FX settings, and splits |
 | `config/static_carry_v1.yaml` | Declaration of the carry-forward test: the 2020 frozen ranking, unchanged, on 2021 and (sealed) 2022, from venue klines |
+| `config/static_permutations_v1.yaml` | Declaration of the permutation census: every setting scaled by seven multipliers, and ten improvement-layer variants with placebos, on six timeframes over 2020 and 2021, with 2022 sealed |
 | `config/static_2020_v1_crypto_freeze.yaml` | The crypto ranking frozen on the discovery months of the 2020 static census, committed before the sealed months were read |
 | `config/strategy_static_2020_neighbours.yaml` | Robustness description written after the crypto verdict: each validated rule with its lengths 25% shorter and longer; selects nothing |
 | `config/strategy_static_2020_fx.yaml` | Declaration of the 2020 static-rule census for FX: same rules and pass marks, with the weekend-bar rule, carry accrual, and tick-count volume |
