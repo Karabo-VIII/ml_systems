@@ -68,6 +68,7 @@ Context for every prior:
 
 - Old crypto work was **long-only spot, no leverage**, 77 coins, taker cost 24 bps round trip. The short side of every crypto rule is untested.
 - Old FX work was **long-short**, 7 majors, 2010–2024, measured spreads, mostly on 4h bars.
+- **Every FX prior in this catalog is suspect.** On 2026-11-25 the old FX tick store was found to hold HistData.com ticks, not Dukascopy downloads, with timestamps exactly one hour late during European summer time (seen against the ECB fixing on 142 summer days of 2020, for every pair; tick-for-tick confirmation was still in progress when this was written). Every summer bar the old FX research used was therefore shifted by an hour. Rules that depend on the session or the time of day (SE-02, SE-03, MR-17, CH-09) are the most exposed, and the daily bars are affected too, because late-evening ticks land on the wrong day. Treat the FX "Prior" entries as unverified until FX is re-run on correct data.
 - Data built on this pipeline today: crypto u10 for calendar 2020 only (`data/u10`, 1m to 1d plus dollar bars). No real FX data yet: the Dukascopy download is throttled on this machine, so FX rows are code-ready and data-blocked.
 
 ## 3. The catalog
@@ -294,7 +295,7 @@ Priors, in order of how much evidence stood behind them.
 3. **Slow band-style trend rules were the most robust single rules** (CH-03, CH-04, TR-04) at 2h to 1d.
 4. **Buying dips and extremes lost** in every form tried on crypto (MR-02, MR-11, MR-15, MR-16).
 5. **Per-coin tuning was noise.** One pooled setting per timeframe held up; a setting per coin or per regime did not.
-6. **On FX majors, single-pair indicator rules did not survive**: 0 of 168 across 26 families and four cadences, 2010–2024. The open FX work was at portfolio level: carry (CA-01), currency-strength ranking (XS-08), value (XS-09).
+6. **On FX majors, single-pair indicator rules did not survive**: 0 of 168 across 26 families and four cadences, 2010–2024. The open FX work was at portfolio level: carry (CA-01), currency-strength ranking (XS-08), value (XS-09). This prior now carries a data caveat: the tick store behind it had summer-time timestamps one hour late (see section 2), so it has to be re-measured before it is relied on.
 7. **One window proves little.** The no-skill weekday rule topped a 10-month crypto test.
 
 Gaps in the old evidence, where a fresh run adds the most:

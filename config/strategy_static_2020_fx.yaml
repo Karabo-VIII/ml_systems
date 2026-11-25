@@ -20,6 +20,7 @@ prior_looks:
   - The archive ran FX rules on the seven majors for 2010-2024, which includes 2020. Its headline (no single-pair indicator rule survived, 0 of 168) was read while building docs/STRATEGY_CATALOG.md.
   - The crypto half of this census (static_2020_v1) was finished and read before this file was written. Nothing in this file was chosen from it; the rules and settings are copied unchanged.
   - No FX number from the new pipeline had been seen when this was written. The FX gold for 2020 was still being built and certified.
+  - Added 2026-11-25, still before any FX run. The first FX 2020 build was rejected. Its ticks came from the old store, which turned out to hold HistData.com ticks with timestamps one hour late during European summer time. This census must not run on that build. The same fault means the archive FX headline above was measured on shifted summer bars and is itself unverified.
   - Calendar 2020 is a SEEN year for FX as well. A pass here is internal validation.
 
 scope:
