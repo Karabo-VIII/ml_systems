@@ -208,6 +208,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `config/static_sealed_2022_layers.yaml` | The sealed year, part 3: every spec of the layers declaration on 2022 |
 | `config/static_sealed_2022_perm.yaml` | The sealed year, part 2: the settings grid on 2022 |
 | `config/static_xsect_v1.yaml` | Declaration of the cross-sectional ranking rule (hold the coins that rose most), 96 specs on six timeframes, written before its code and before any 2022 result was seen |
+| `config/static_xsect_v1_freeze.yaml` | The cross-sectional specs frozen for the sealed year: every one that was robust with the skill mark on 2020 and 2021 |
 | `config/static_2020_v1_crypto_freeze.yaml` | The crypto ranking frozen on the discovery months of the 2020 static census, committed before the sealed months were read |
 | `config/strategy_static_2020_neighbours.yaml` | Robustness description written after the crypto verdict: each validated rule with its lengths 25% shorter and longer; selects nothing |
 | `config/strategy_static_2020_fx.yaml` | Declaration of the 2020 static-rule census for FX: same rules and pass marks, with the weekend-bar rule, carry accrual, and tick-count volume |
