@@ -242,67 +242,67 @@ Declaration `config/static_layers_v2.yaml`. Each variant is applied to every rul
 
 | Gate | Rules compared | Change in time in market | Raw effect | Placebo's effect | Timing value | Rules that beat their placebo | On buy and hold | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
-| BTC above its 50-day average | 78 of 78 | -15% / -20% | 1.75 / 2.22 | 1.77 / 2.23 | -0.01 / 0.20 | 47% / 88% | 0.03 / 0.43 | 4% / 8% | no |
-| Higher-timeframe trend gate | 78 of 78 | -16% / -17% | 1.94 / 2.00 | 2.03 / 1.88 | -0.06 / 0.21 | 45% / 71% | 0.30 / 0.10 | 2% / 4% | no |
-| Higher-timeframe gate and BTC gate | 78 of 78 | -24% / -28% | 2.91 / 3.23 | 2.87 / 3.03 | -0.00 / 0.41 | 49% / 90% | 0.08 / 0.06 | 12% / 20% | no |
-| Order-flow gate (aggressive buyers) | 78 of 78 | -23% / -20% | -3.08 / -3.15 | -2.43 / -2.70 | -0.89 / -0.55 | 9% / 5% | -1.92 / -1.86 | -0% / -1% | no |
 | BTC gate and trailing stop | 78 of 78 | -10% / -13% | 2.00 / 2.37 | 1.86 / 2.28 | 0.02 / 0.15 | 51% / 79% | -0.04 / 0.07 | 4% / 6% | no |
+| Higher-timeframe trend gate | 78 of 78 | -16% / -17% | 1.94 / 2.00 | 2.03 / 1.88 | -0.06 / 0.21 | 45% / 71% | 0.30 / 0.10 | 2% / 4% | no |
+| BTC above its 50-day average | 78 of 78 | -15% / -20% | 1.75 / 2.22 | 1.77 / 2.23 | -0.01 / 0.20 | 47% / 88% | 0.03 / 0.43 | 4% / 8% | no |
+| Higher-timeframe gate and BTC gate | 78 of 78 | -24% / -28% | 2.91 / 3.23 | 2.87 / 3.03 | -0.00 / 0.41 | 49% / 90% | 0.08 / 0.06 | 12% / 20% | no |
 | Coin above its own SMA(200) | 78 of 78 | -13% / -14% | 0.45 / 0.84 | 0.80 / 0.60 | -0.20 / 0.61 | 26% / 81% | -0.71 / 0.77 | 0% / 0% | no |
+| Order-flow gate (aggressive buyers) | 78 of 78 | -23% / -20% | -3.08 / -3.15 | -2.43 / -2.70 | -0.89 / -0.55 | 9% / 5% | -1.92 / -1.86 | -0% / -1% | no |
 
 **15m**
 
 | Gate | Rules compared | Change in time in market | Raw effect | Placebo's effect | Timing value | Rules that beat their placebo | On buy and hold | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
-| Higher-timeframe gate and BTC gate | 78 of 78 | -21% / -25% | 0.83 / 1.04 | 0.78 / 0.68 | -0.00 / 0.40 | 47% / 87% | 0.09 / 0.08 | 19% / 31% | no |
-| Higher-timeframe trend gate | 78 of 78 | -12% / -13% | 0.39 / 0.45 | 0.36 / 0.32 | 0.07 / 0.17 | 68% / 79% | 0.31 / 0.11 | 6% / 9% | yes |
-| BTC gate and trailing stop | 78 of 78 | -11% / -13% | 0.57 / 0.90 | 0.63 / 0.72 | 0.03 / 0.17 | 56% / 88% | 0.02 / -0.04 | 10% / 22% | no |
 | Order-flow gate (aggressive buyers) | 78 of 78 | -24% / -21% | -1.29 / -1.18 | -0.79 / -1.18 | -0.59 / 0.07 | 13% / 58% | -0.86 / -0.26 | -12% / -10% | no |
 | BTC above its 50-day average | 78 of 78 | -15% / -19% | 0.58 / 0.84 | 0.52 / 0.69 | -0.00 / 0.23 | 47% / 95% | 0.04 / 0.44 | 9% / 20% | no |
+| Higher-timeframe gate and BTC gate | 78 of 78 | -21% / -25% | 0.83 / 1.04 | 0.78 / 0.68 | -0.00 / 0.40 | 47% / 87% | 0.09 / 0.08 | 19% / 31% | no |
 | Coin above its own SMA(200) | 78 of 78 | -12% / -13% | 0.16 / 0.23 | 0.12 / 0.08 | 0.02 / 0.23 | 58% / 81% | 0.09 / 0.03 | 2% / 5% | no |
+| Higher-timeframe trend gate | 78 of 78 | -12% / -13% | 0.39 / 0.45 | 0.36 / 0.32 | 0.07 / 0.17 | 68% / 79% | 0.31 / 0.11 | 6% / 9% | yes |
+| BTC gate and trailing stop | 78 of 78 | -11% / -13% | 0.57 / 0.90 | 0.63 / 0.72 | 0.03 / 0.17 | 56% / 88% | 0.02 / -0.04 | 10% / 22% | no |
 
 **30m**
 
 | Gate | Rules compared | Change in time in market | Raw effect | Placebo's effect | Timing value | Rules that beat their placebo | On buy and hold | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
-| Coin above its own SMA(200) | 78 of 78 | -13% / -13% | 0.19 / -0.06 | -0.04 / -0.28 | 0.31 / 0.24 | 91% / 83% | 0.74 / 0.29 | 9% / 5% | yes |
+| Higher-timeframe gate and BTC gate | 78 of 78 | -20% / -23% | 0.36 / 0.36 | 0.31 / -0.02 | 0.08 / 0.43 | 77% / 90% | 0.28 / 0.41 | 22% / 27% | yes |
+| Higher-timeframe trend gate | 78 of 78 | -13% / -13% | 0.34 / 0.04 | 0.07 / -0.15 | 0.38 / 0.18 | 95% / 77% | 0.94 / 0.22 | 15% / 10% | yes |
 | BTC above its 50-day average | 78 of 78 | -15% / -18% | 0.24 / 0.41 | 0.21 / 0.20 | -0.02 / 0.20 | 42% / 95% | 0.04 / 0.44 | 11% / 19% | no |
 | BTC gate and trailing stop | 78 of 78 | -11% / -13% | 0.21 / 0.44 | 0.24 / 0.28 | -0.03 / 0.16 | 33% / 96% | -0.00 / -0.07 | 10% / 20% | no |
-| Higher-timeframe trend gate | 78 of 78 | -13% / -13% | 0.34 / 0.04 | 0.07 / -0.15 | 0.38 / 0.18 | 95% / 77% | 0.94 / 0.22 | 15% / 10% | yes |
-| Higher-timeframe gate and BTC gate | 78 of 78 | -20% / -23% | 0.36 / 0.36 | 0.31 / -0.02 | 0.08 / 0.43 | 77% / 90% | 0.28 / 0.41 | 22% / 27% | yes |
+| Coin above its own SMA(200) | 78 of 78 | -13% / -13% | 0.19 / -0.06 | -0.04 / -0.28 | 0.31 / 0.24 | 91% / 83% | 0.74 / 0.29 | 9% / 5% | yes |
 | Order-flow gate (aggressive buyers) | 78 of 78 | -26% / -21% | -0.72 / -0.87 | -0.64 / -1.02 | -0.12 / 0.33 | 21% / 82% | -0.29 / 0.09 | -15% / -9% | no |
 
 **1h**
 
 | Gate | Rules compared | Change in time in market | Raw effect | Placebo's effect | Timing value | Rules that beat their placebo | On buy and hold | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
-| Higher-timeframe gate and BTC gate | 78 of 78 | -19% / -21% | -0.01 / 0.20 | -0.07 / -0.25 | -0.03 / 0.45 | 40% / 90% | -0.31 / 0.39 | 5% / 21% | no |
+| Coin above its own SMA(200) | 78 of 78 | -12% / -12% | -0.04 / -0.01 | -0.05 / -0.37 | -0.04 / 0.30 | 32% / 87% | -0.37 / -0.03 | 6% / 8% | no |
 | Order-flow gate (aggressive buyers) | 78 of 78 | -28% / -22% | -0.63 / -0.49 | -0.57 / -1.10 | -0.10 / 0.48 | 32% / 90% | -0.11 / 0.50 | -7% / 9% | no |
+| BTC above its 50-day average | 78 of 78 | -15% / -17% | -0.03 / 0.26 | -0.02 / -0.01 | 0.02 / 0.25 | 54% / 96% | 0.04 / 0.44 | 3% / 17% | no |
 | Higher-timeframe trend gate | 78 of 78 | -12% / -12% | 0.11 / 0.03 | -0.12 / -0.19 | 0.20 / 0.24 | 83% / 82% | -0.07 / -0.04 | 10% / 8% | yes |
 | BTC gate and trailing stop | 78 of 78 | -10% / -13% | -0.00 / 0.25 | -0.00 / 0.00 | -0.03 / 0.25 | 41% / 96% | 0.05 / -0.10 | 2% / 15% | no |
-| BTC above its 50-day average | 78 of 78 | -15% / -17% | -0.03 / 0.26 | -0.02 / -0.01 | 0.02 / 0.25 | 54% / 96% | 0.04 / 0.44 | 3% / 17% | no |
-| Coin above its own SMA(200) | 78 of 78 | -12% / -12% | -0.04 / -0.01 | -0.05 / -0.37 | -0.04 / 0.30 | 32% / 87% | -0.37 / -0.03 | 6% / 8% | no |
+| Higher-timeframe gate and BTC gate | 78 of 78 | -19% / -21% | -0.01 / 0.20 | -0.07 / -0.25 | -0.03 / 0.45 | 40% / 90% | -0.31 / 0.39 | 5% / 21% | no |
 
 **2h**
 
 | Gate | Rules compared | Change in time in market | Raw effect | Placebo's effect | Timing value | Rules that beat their placebo | On buy and hold | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
-| BTC above its 50-day average | 78 of 78 | -14% / -15% | -0.05 / 0.17 | -0.06 / -0.01 | 0.00 / 0.19 | 51% / 92% | 0.05 / 0.44 | 1% / 16% | no |
-| BTC gate and trailing stop | 78 of 78 | -10% / -12% | -0.02 / 0.17 | -0.06 / 0.03 | 0.05 / 0.17 | 64% / 81% | 0.25 / -0.32 | 0% / 16% | yes |
-| Higher-timeframe trend gate | 78 of 78 | -12% / -13% | 0.02 / 0.03 | -0.15 / -0.44 | 0.18 / 0.47 | 95% / 96% | 0.38 / 0.53 | 5% / 12% | yes |
 | Coin above its own SMA(200) | 78 of 78 | -10% / -12% | -0.01 / -0.00 | -0.13 / 0.07 | 0.08 / -0.11 | 91% / 26% | 0.08 / -0.71 | 6% / 2% | no |
+| BTC gate and trailing stop | 78 of 78 | -10% / -12% | -0.02 / 0.17 | -0.06 / 0.03 | 0.05 / 0.17 | 64% / 81% | 0.25 / -0.32 | 0% / 16% | yes |
+| BTC above its 50-day average | 78 of 78 | -14% / -15% | -0.05 / 0.17 | -0.06 / -0.01 | 0.00 / 0.19 | 51% / 92% | 0.05 / 0.44 | 1% / 16% | no |
 | Order-flow gate (aggressive buyers) | 78 of 78 | -30% / -24% | -0.42 / -0.46 | -0.70 / -0.94 | 0.25 / 0.49 | 99% / 94% | 0.51 / 0.62 | 10% / 12% | yes |
 | Higher-timeframe gate and BTC gate | 78 of 78 | -16% / -18% | -0.07 / 0.02 | -0.21 / -0.40 | 0.13 / 0.46 | 87% / 95% | 0.34 / 0.59 | 2% / 16% | yes |
+| Higher-timeframe trend gate | 78 of 78 | -12% / -13% | 0.02 / 0.03 | -0.15 / -0.44 | 0.18 / 0.47 | 95% / 96% | 0.38 / 0.53 | 5% / 12% | yes |
 
 **4h**
 
 | Gate | Rules compared | Change in time in market | Raw effect | Placebo's effect | Timing value | Rules that beat their placebo | On buy and hold | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
-| Higher-timeframe trend gate | 76 of 76 | -10% / -12% | -0.05 / 0.01 | -0.22 / -0.49 | 0.19 / 0.50 | 97% / 96% | 0.38 / 0.53 | 1% / 13% | yes |
-| Order-flow gate (aggressive buyers) | 76 of 76 | -31% / -26% | -0.47 / -0.42 | -0.82 / -0.88 | 0.35 / 0.48 | 96% / 91% | 0.54 / 0.58 | 12% / 16% | yes |
-| Coin above its own SMA(200) | 76 of 76 | -10% / -12% | -0.02 / -0.06 | -0.09 / -0.38 | 0.06 / 0.35 | 83% / 84% | 0.43 / 0.10 | 3% / 10% | yes |
 | BTC gate and trailing stop | 76 of 76 | -9% / -10% | -0.15 / 0.14 | -0.11 / 0.03 | -0.03 / 0.12 | 28% / 78% | 0.22 / -0.64 | -0% / 15% | no |
 | BTC above its 50-day average | 76 of 76 | -13% / -14% | -0.16 / 0.14 | -0.12 / -0.03 | -0.05 / 0.19 | 24% / 92% | 0.04 / 0.44 | 0% / 15% | no |
+| Coin above its own SMA(200) | 76 of 76 | -10% / -12% | -0.02 / -0.06 | -0.09 / -0.38 | 0.06 / 0.35 | 83% / 84% | 0.43 / 0.10 | 3% / 10% | yes |
 | Higher-timeframe gate and BTC gate | 75 of 76 | -15% / -16% | -0.17 / -0.01 | -0.30 / -0.43 | 0.11 / 0.47 | 91% / 96% | 0.34 / 0.59 | 0% / 16% | yes |
+| Order-flow gate (aggressive buyers) | 76 of 76 | -31% / -26% | -0.47 / -0.42 | -0.82 / -0.88 | 0.35 / 0.48 | 96% / 91% | 0.54 / 0.58 | 12% / 16% | yes |
+| Higher-timeframe trend gate | 76 of 76 | -10% / -12% | -0.05 / 0.01 | -0.22 / -0.49 | 0.19 / 0.50 | 97% / 96% | 0.38 / 0.53 | 1% / 13% | yes |
 
 **Hold rules and exits.** The base is the bare rule. These have no placebo, so each paired change in the year's summed result is split into the change before costs and the costs saved. A variant helps only if the change before costs is positive too: saving fees by trading less is not timing.
 
@@ -310,54 +310,54 @@ Declaration `config/static_layers_v2.yaml`. Each variant is applied to every rul
 
 | Variant | Rules compared | Change in round trips | Change before costs | Costs saved | Change per round trip | Change in wealth | Rules improved | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
-| Hold at least 12 bars, wait 6 after an exit | 78 of 78 | -14% / -13% | +7% / -2% | +77% / +69% | +0.01% / +0.01% | 0.73 / 0.65 | 100% / 86% | 0% / 0% | no |
-| Three bars of confirmation | 78 of 78 | -11% / -10% | -13% / -21% | +56% / +48% | -0.01% / -0.00% | 0.49 / 0.48 | 76% / 72% | 0% / 0% | no |
-| Trailing stop at 3 ATR | 78 of 78 | +0% / +0% | -15% / -20% | -0% / +0% | -0.00% / -0.01% | -0.14 / -0.18 | 22% / 18% | -0% / -0% | no |
 | Time stop at 24 bars | 78 of 78 | +0% / +0% | +14% / -7% | +0% / +0% | +0.00% / -0.00% | 0.18 / -0.01 | 65% / 44% | 0% / 0% | no |
+| Hold at least 12 bars, wait 6 after an exit | 78 of 78 | -14% / -13% | +7% / -2% | +77% / +69% | +0.01% / +0.01% | 0.73 / 0.65 | 100% / 86% | 0% / 0% | no |
+| Trailing stop at 3 ATR | 78 of 78 | +0% / +0% | -15% / -20% | -0% / +0% | -0.00% / -0.01% | -0.14 / -0.18 | 22% / 18% | -0% / -0% | no |
+| Three bars of confirmation | 78 of 78 | -11% / -10% | -13% / -21% | +56% / +48% | -0.01% / -0.00% | 0.49 / 0.48 | 76% / 72% | 0% / 0% | no |
 
 **15m**
 
 | Variant | Rules compared | Change in round trips | Change before costs | Costs saved | Change per round trip | Change in wealth | Rules improved | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
-| Time stop at 24 bars | 78 of 78 | +0% / +0% | -2% / -13% | +0% / +0% | -0.00% / -0.01% | -0.00 / -0.09 | 46% / 32% | 0% / 0% | no |
+| Three bars of confirmation | 78 of 78 | -10% / -9% | -4% / -15% | +19% / +16% | +0.00% / -0.00% | 0.13 / 0.16 | 72% / 72% | 2% / 2% | no |
 | Trailing stop at 3 ATR | 78 of 78 | +0% / +0% | -14% / -29% | +0% / +0% | -0.01% / -0.06% | -0.11 / -0.28 | 14% / 17% | -0% / -0% | no |
 | Hold at least 12 bars, wait 6 after an exit | 78 of 78 | -13% / -13% | +3% / +0% | +24% / +22% | +0.02% / +0.03% | 0.27 / 0.39 | 87% / 86% | 3% / 4% | yes |
-| Three bars of confirmation | 78 of 78 | -10% / -9% | -4% / -15% | +19% / +16% | +0.00% / -0.00% | 0.13 / 0.16 | 72% / 72% | 2% / 2% | no |
+| Time stop at 24 bars | 78 of 78 | +0% / +0% | -2% / -13% | +0% / +0% | -0.00% / -0.01% | -0.00 / -0.09 | 46% / 32% | 0% / 0% | no |
 
 **30m**
 
 | Variant | Rules compared | Change in round trips | Change before costs | Costs saved | Change per round trip | Change in wealth | Rules improved | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
 | Trailing stop at 3 ATR | 78 of 78 | +0% / +0% | -9% / -36% | +0% / +0% | -0.02% / -0.13% | -0.08 / -0.33 | 13% / 4% | -0% / -0% | no |
-| Time stop at 24 bars | 78 of 78 | +0% / +0% | -30% / -39% | +0% / +0% | -0.07% / -0.13% | -0.27 / -0.34 | 10% / 19% | -1% / 1% | no |
-| Hold at least 12 bars, wait 6 after an exit | 78 of 78 | -12% / -12% | +4% / +8% | +10% / +11% | +0.05% / +0.09% | 0.15 / 0.27 | 85% / 90% | 3% / 4% | yes |
 | Three bars of confirmation | 78 of 78 | -10% / -9% | -1% / -16% | +9% / +8% | +0.02% / +0.00% | 0.11 / 0.07 | 72% / 63% | 6% / 4% | no |
+| Hold at least 12 bars, wait 6 after an exit | 78 of 78 | -12% / -12% | +4% / +8% | +10% / +11% | +0.05% / +0.09% | 0.15 / 0.27 | 85% / 90% | 3% / 4% | yes |
+| Time stop at 24 bars | 78 of 78 | +0% / +0% | -30% / -39% | +0% / +0% | -0.07% / -0.13% | -0.27 / -0.34 | 10% / 19% | -1% / 1% | no |
 
 **1h**
 
 | Variant | Rules compared | Change in round trips | Change before costs | Costs saved | Change per round trip | Change in wealth | Rules improved | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
-| Hold at least 12 bars, wait 6 after an exit | 78 of 78 | -11% / -12% | +4% / +5% | +5% / +5% | +0.13% / +0.18% | 0.13 / 0.15 | 74% / 71% | 0% / 0% | yes |
 | Trailing stop at 3 ATR | 78 of 78 | +0% / +0% | -5% / -14% | +0% / +0% | -0.02% / -0.09% | -0.03 / -0.13 | 15% / 12% | 1% / 0% | no |
 | Three bars of confirmation | 78 of 78 | -9% / -9% | -1% / -21% | +4% / +4% | +0.06% / +0.01% | 0.09 / -0.01 | 67% / 50% | 5% / 2% | no |
+| Hold at least 12 bars, wait 6 after an exit | 78 of 78 | -11% / -12% | +4% / +5% | +5% / +5% | +0.13% / +0.18% | 0.13 / 0.15 | 74% / 71% | 0% / 0% | yes |
 | Time stop at 24 bars | 78 of 78 | +0% / +0% | -26% / -29% | +0% / +0% | -0.09% / -0.10% | -0.21 / -0.26 | 15% / 9% | 2% / 3% | no |
 
 **2h**
 
 | Variant | Rules compared | Change in round trips | Change before costs | Costs saved | Change per round trip | Change in wealth | Rules improved | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
-| Time stop at 24 bars | 78 of 78 | +0% / +0% | -18% / -23% | -0% / +0% | -0.22% / -0.28% | -0.15 / -0.19 | 12% / 14% | 3% / 4% | no |
-| Three bars of confirmation | 78 of 78 | -9% / -8% | -4% / -16% | +2% / +2% | +0.09% / +0.08% | 0.03 / -0.07 | 54% / 35% | 3% / 1% | no |
 | Trailing stop at 3 ATR | 78 of 78 | +0% / +0% | -6% / -9% | +0% / +0% | -0.03% / -0.08% | -0.05 / -0.08 | 26% / 18% | 0% / 0% | no |
+| Three bars of confirmation | 78 of 78 | -9% / -8% | -4% / -16% | +2% / +2% | +0.09% / +0.08% | 0.03 / -0.07 | 54% / 35% | 3% / 1% | no |
 | Hold at least 12 bars, wait 6 after an exit | 78 of 78 | -10% / -10% | +1% / -2% | +3% / +2% | +0.26% / +0.26% | 0.06 / 0.01 | 73% / 54% | -0% / -2% | no |
+| Time stop at 24 bars | 78 of 78 | +0% / +0% | -18% / -23% | -0% / +0% | -0.22% / -0.28% | -0.15 / -0.19 | 12% / 14% | 3% / 4% | no |
 
 **4h**
 
 | Variant | Rules compared | Change in round trips | Change before costs | Costs saved | Change per round trip | Change in wealth | Rules improved | Change in worst drawdown | Helps |
 |---|---|---|---|---|---|---|---|---|---|
-| Trailing stop at 3 ATR | 76 of 76 | +0% / +0% | -2% / -6% | +0% / +0% | -0.03% / -0.07% | -0.02 / -0.05 | 30% / 37% | 0% / 0% | no |
-| Three bars of confirmation | 76 of 76 | -9% / -11% | -10% / -17% | +1% / +1% | +0.04% / -0.06% | -0.06 / -0.12 | 30% / 17% | 1% / 2% | no |
 | Time stop at 24 bars | 76 of 76 | +0% / +0% | -16% / -60% | -0% / +0% | -0.18% / -1.77% | -0.15 / -0.56 | 29% / 3% | 3% / 2% | no |
+| Three bars of confirmation | 76 of 76 | -9% / -11% | -10% / -17% | +1% / +1% | +0.04% / -0.06% | -0.06 / -0.12 | 30% / 17% | 1% / 2% | no |
+| Trailing stop at 3 ATR | 76 of 76 | +0% / +0% | -2% / -6% | +0% / +0% | -0.03% / -0.07% | -0.02 / -0.05 | 30% / 37% | 0% / 0% | no |
 | Hold at least 12 bars, wait 6 after an exit | 76 of 76 | -10% / -12% | -0% / +2% | +1% / +2% | +0.47% / +0.92% | 0.02 / 0.03 | 68% / 66% | -1% / -1% | no |
 
 *Change before costs* and *costs saved* are in points of the year's summed result per coin (100% is one whole stake).
@@ -490,6 +490,96 @@ Power: With about 97 weeks the sign test reaches 80% power only if the selection
 
 Two things to keep in mind. The forward week starts one bar late (the trader is flat on the first bar after the pick and decides at its close), the same for every selection. And the seven-sleeve curve is booked once a week per sleeve, so its drawdown leaves out moves inside a week.
 
+## Cross-sectional ranking: hold the coins that rose most
+
+Declaration `config/static_xsect_v1.yaml`, written before the rule's code and before any 2022 result was seen. At each close the ten coins are ranked by their return over a lookback; a coin is held while it is in the top 3 or top 5, in one version only when its own return is also positive. Four lookbacks (1, 3, 7 and 20 days) at each timeframe: 96 strategies. Ten coins that move largely together are a thin cross-section, so this is a first look at the family, not a verdict on it.
+
+Robust (profitable and positive per round trip in both years, at least 100 round trips): 58 of 96. Skill mark (combined p at most 0.01): 69, against about 1 by luck. Both: 52.
+
+| Timeframe | Strategies | Robust | Skill | Both | Median net result per round trip | Median round trips | Timing can afford (bp a side, median) | Median wealth 2020 / 2021 |
+|---|---|---|---|---|---|---|---|---|
+| 5m | 16 | 3 | 9 | 3 | -0.05% | 14634 | +0.2 | 0.20 / 0.90 |
+| 15m | 16 | 5 | 9 | 4 | +0.12% | 7931 | +1.2 | 0.68 / 1.76 |
+| 30m | 16 | 9 | 11 | 7 | +0.31% | 5372 | +1.5 | 1.08 / 2.41 |
+| 1h | 16 | 12 | 12 | 10 | +0.58% | 3553 | +3.3 | 1.52 / 2.90 |
+| 2h | 16 | 14 | 14 | 14 | +1.00% | 2364 | +7.7 | 1.87 / 3.24 |
+| 4h | 16 | 15 | 14 | 14 | +1.66% | 1586 | +12.1 | 2.17 / 3.67 |
+
+The 52 that are robust with skill (these are frozen for the sealed year), by what their timing can afford:
+
+| Timeframe | Lookback | Held | Only when rising | Wealth 2020 | Wealth 2021 | Worst drawdown | Round trips | Net result per round trip | p 2020 | p 2021 | Timing can afford (bp a side) | Time in market 2021 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 4h | 20 days | top 5 | yes | 3.06 | 5.21 | -29% | 791 | +4.78% | 0.011 | 0.010 | +59.1 | 37% |
+| 4h | 20 days | top 3 | yes | 2.46 | 3.10 | -23% | 582 | +4.02% | 0.010 | 0.008 | +47.0 | 24% |
+| 2h | 20 days | top 5 | yes | 2.94 | 4.84 | -31% | 1119 | +3.32% | 0.011 | 0.014 | +38.6 | 37% |
+| 4h | 7 days | top 3 | yes | 2.16 | 3.43 | -24% | 1008 | +2.20% | 0.001 | 0.001 | +37.9 | 24% |
+| 4h | 20 days | top 3 | no | 2.18 | 3.34 | -27% | 645 | +3.58% | 0.010 | 0.013 | +32.2 | 30% |
+| 2h | 20 days | top 3 | yes | 2.41 | 2.86 | -24% | 839 | +2.68% | 0.010 | 0.013 | +28.6 | 24% |
+| 4h | 7 days | top 3 | no | 2.09 | 3.67 | -28% | 1156 | +1.97% | 0.001 | 0.001 | +23.2 | 30% |
+| 4h | 7 days | top 5 | yes | 2.29 | 5.16 | -29% | 1414 | +2.16% | 0.041 | 0.003 | +21.8 | 37% |
+| 1h | 20 days | top 5 | yes | 2.54 | 4.48 | -37% | 1700 | +1.98% | 0.015 | 0.014 | +21.6 | 37% |
+| 1h | 20 days | top 3 | yes | 2.22 | 2.75 | -28% | 1224 | +1.71% | 0.010 | 0.012 | +20.4 | 24% |
+| 2h | 20 days | top 3 | no | 2.12 | 3.13 | -29% | 950 | +2.32% | 0.010 | 0.020 | +20.1 | 30% |
+| 4h | 3 days | top 5 | yes | 2.27 | 4.23 | -26% | 2167 | +1.32% | 0.011 | 0.004 | +19.7 | 36% |
+| 2h | 7 days | top 3 | yes | 1.85 | 3.26 | -21% | 1496 | +1.35% | 0.006 | 0.001 | +19.5 | 24% |
+| 1h | 20 days | top 3 | no | 2.02 | 3.07 | -30% | 1374 | +1.53% | 0.010 | 0.014 | +16.0 | 30% |
+| 4h | 3 days | top 3 | yes | 1.63 | 3.68 | -18% | 1608 | +1.35% | 0.016 | 0.001 | +14.3 | 24% |
+| 30m | 20 days | top 3 | yes | 2.09 | 2.56 | -30% | 1769 | +1.09% | 0.010 | 0.014 | +14.0 | 24% |
+| 30m | 20 days | top 5 | yes | 2.23 | 4.00 | -37% | 2493 | +1.26% | 0.017 | 0.020 | +13.5 | 37% |
+| 2h | 3 days | top 5 | yes | 2.01 | 3.37 | -28% | 3208 | +0.77% | 0.011 | 0.013 | +13.2 | 36% |
+| 2h | 7 days | top 3 | no | 1.86 | 3.22 | -31% | 1714 | +1.18% | 0.001 | 0.004 | +12.9 | 30% |
+| 1h | 7 days | top 3 | yes | 1.63 | 2.89 | -25% | 2212 | +0.83% | 0.009 | 0.001 | +12.0 | 24% |
+| 2h | 7 days | top 5 | yes | 1.94 | 4.45 | -29% | 2133 | +1.28% | 0.072 | 0.006 | +11.1 | 37% |
+| 30m | 20 days | top 3 | no | 1.88 | 2.81 | -31% | 1986 | +0.96% | 0.010 | 0.017 | +10.6 | 30% |
+| 4h | 20 days | top 5 | no | 2.37 | 5.78 | -46% | 840 | +4.63% | 0.011 | 0.023 | +9.9 | 50% |
+| 2h | 3 days | top 3 | yes | 1.46 | 3.18 | -20% | 2365 | +0.82% | 0.016 | 0.000 | +9.6 | 24% |
+| 4h | 3 days | top 5 | no | 2.24 | 4.41 | -44% | 2426 | +1.20% | 0.012 | 0.014 | +8.8 | 50% |
+| 15m | 20 days | top 3 | yes | 1.89 | 2.23 | -32% | 2560 | +0.67% | 0.010 | 0.023 | +8.8 | 24% |
+| 15m | 20 days | top 5 | yes | 1.86 | 3.25 | -42% | 3733 | +0.75% | 0.017 | 0.028 | +8.4 | 37% |
+| 30m | 7 days | top 3 | yes | 1.39 | 2.49 | -29% | 3266 | +0.49% | 0.025 | 0.002 | +7.6 | 24% |
+| 4h | 7 days | top 5 | no | 2.26 | 6.38 | -44% | 1565 | +2.16% | 0.018 | 0.001 | +7.4 | 50% |
+| 1h | 3 days | top 5 | yes | 1.51 | 3.19 | -31% | 4648 | +0.46% | 0.025 | 0.010 | +7.3 | 36% |
+| 4h | 3 days | top 3 | no | 1.57 | 4.05 | -28% | 1923 | +1.14% | 0.027 | 0.001 | +7.2 | 30% |
+| 4h | 1 days | top 3 | yes | 1.28 | 2.73 | -27% | 2824 | +0.47% | 0.042 | 0.002 | +6.8 | 23% |
+| 4h | 1 days | top 3 | no | 1.40 | 2.96 | -30% | 3432 | +0.44% | 0.006 | 0.002 | +6.7 | 30% |
+| 15m | 20 days | top 3 | no | 1.69 | 2.43 | -33% | 2866 | +0.59% | 0.010 | 0.028 | +6.6 | 30% |
+| 2h | 3 days | top 3 | no | 1.43 | 3.43 | -32% | 2827 | +0.72% | 0.013 | 0.000 | +5.8 | 30% |
+| 1h | 7 days | top 3 | no | 1.53 | 2.92 | -32% | 2574 | +0.70% | 0.004 | 0.005 | +5.8 | 30% |
+| 2h | 20 days | top 5 | no | 2.24 | 5.95 | -48% | 1196 | +3.19% | 0.014 | 0.013 | +5.8 | 50% |
+| 2h | 3 days | top 5 | no | 1.87 | 3.69 | -50% | 3670 | +0.69% | 0.021 | 0.017 | +5.2 | 50% |
+| 5m | 20 days | top 5 | yes | 1.27 | 2.19 | -50% | 6542 | +0.32% | 0.016 | 0.049 | +4.7 | 37% |
+| 2h | 1 days | top 3 | yes | 1.05 | 2.82 | -33% | 4120 | +0.30% | 0.048 | 0.000 | +4.4 | 23% |
+| 15m | 7 days | top 3 | yes | 1.07 | 1.96 | -31% | 4816 | +0.24% | 0.032 | 0.008 | +4.4 | 24% |
+| 30m | 3 days | top 5 | yes | 1.03 | 2.33 | -37% | 6947 | +0.22% | 0.049 | 0.015 | +4.0 | 36% |
+| 1h | 3 days | top 3 | yes | 1.11 | 2.82 | -23% | 3547 | +0.44% | 0.062 | 0.000 | +4.0 | 24% |
+| 2h | 1 days | top 3 | no | 1.05 | 2.73 | -35% | 5071 | +0.24% | 0.012 | 0.000 | +3.9 | 30% |
+| 5m | 20 days | top 3 | yes | 1.51 | 1.58 | -39% | 4637 | +0.26% | 0.009 | 0.052 | +3.8 | 24% |
+| 30m | 7 days | top 3 | no | 1.26 | 2.57 | -35% | 3867 | +0.40% | 0.022 | 0.003 | +3.6 | 30% |
+| 5m | 20 days | top 3 | no | 1.12 | 1.73 | -40% | 5457 | +0.18% | 0.011 | 0.038 | +3.0 | 30% |
+| 2h | 7 days | top 5 | no | 1.88 | 5.00 | -49% | 2364 | +1.24% | 0.070 | 0.008 | +2.0 | 50% |
+| 1h | 3 days | top 3 | no | 1.03 | 2.82 | -33% | 4286 | +0.37% | 0.107 | 0.000 | +1.7 | 30% |
+| 1h | 20 days | top 5 | no | 1.99 | 5.50 | -49% | 1838 | +1.91% | 0.033 | 0.010 | +1.6 | 50% |
+| 1h | 7 days | top 5 | no | 1.54 | 4.16 | -50% | 3559 | +0.74% | 0.104 | 0.010 | +0.4 | 50% |
+| 30m | 20 days | top 5 | no | 1.74 | 4.82 | -50% | 2716 | +1.21% | 0.055 | 0.018 | +0.4 | 50% |
+
+Adding the condition that the coin's own return is positive, paired over 48 strategies: median change in wealth (log) 0.15 in 2020 and -0.07 in 2021; it helped 90% and 40% of them.
+
+Does the ranking pick the right coins, or only the right times? Each strategy's position paths were handed to other coins' returns (20 reshuffles that leave no coin in place): the same time in the market and the same trades, on the wrong coins. Description only.
+
+| Year | Strategies | Median wealth (log) above its reshuffles | Strategies above their reshuffles' mean | Share of reshuffles beaten |
+|---|---|---|---|---|
+| 2020 | 96 | 0.24 | 83% | 82% |
+| 2021 | 96 | 0.58 | 100% | 99% |
+
+### On 2022, read once
+
+Freeze file `config/static_xsect_v1_freeze.yaml`, committed before this read; scored from 2022-01-15.
+
+| List | Strategies | Wealth above 1.00 | Timing skill | Both | Median wealth | Median worst drawdown | Buy and hold |
+|---|---|---|---|---|---|---|---|
+| Frozen on 2020-2021 | 52 | 0 | 14 | 0 | 0.59 | -43% | 0.30 |
+| The other strategies | 44 | 0 | 8 | 0 | 0.25 | -75% | 0.31 |
+
 ## The sealed year: 2022, read once
 
 Freeze file `config/static_sealed_2022_freeze.yaml`, committed before the read. Scored from 2022-01-15 to the end of the year. 2022 was a falling year: a long-or-cash strategy can end above 1.00 only by being out of the market at the right times. Marks: wealth above 1.00, and timing skill (pooled shift p at most 0.10).
@@ -590,7 +680,7 @@ Hold rules and exits:
 | 30m | Trailing stop at 3 ATR | no | 78 | +3% | +0% | 0.03 | 79% | 0.30 / 0.29 | 1% | yes |
 | 1h | Three bars of confirmation | no | 78 | +4% | +4% | 0.15 | 92% | 0.54 / 0.46 | 6% | yes |
 | 1h | Hold at least 12 bars, wait 6 after an exit | yes | 78 | -8% | +6% | 0.02 | 55% | 0.48 / 0.46 | 1% | no |
-| 1h | Time stop at 24 bars | no | 78 | +17% | +0% | 0.18 | 86% | 0.61 / 0.46 | 7% | yes |
+| 1h | Time stop at 24 bars | no | 78 | +17% | -0% | 0.18 | 86% | 0.61 / 0.46 | 7% | yes |
 | 1h | Trailing stop at 3 ATR | no | 78 | +0% | +0% | 0.00 | 59% | 0.49 / 0.46 | 0% | no |
 | 2h | Three bars of confirmation | no | 78 | +4% | +2% | 0.09 | 81% | 0.63 / 0.58 | 5% | yes |
 | 2h | Hold at least 12 bars, wait 6 after an exit | no | 78 | -6% | +3% | -0.02 | 42% | 0.55 / 0.58 | -1% | no |

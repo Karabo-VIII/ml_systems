@@ -33,8 +33,9 @@ _SMOOTH_FROM = 2048
 def fast_len(n: int) -> int:
     """Largest length <= n whose only prime factors are 2, 3 and 5.
 
-    Short series are used as they are. Long ones are trimmed at the start by
-    under one percent so the FFT stays fast.
+    Series of 2048 bars or fewer are used as they are. Longer ones are trimmed
+    at the start so the FFT stays fast: by well under one percent as a rule,
+    and by a few percent at most just above 2048 bars (2100 bars trim to 2048).
     """
     if n <= _SMOOTH_FROM:
         return n
