@@ -15,6 +15,8 @@ are sealed, and the specs, given as one of
     grid:   {census: <file>, multipliers: [...]}   every length scaled
     list:   [<spec>, ...]                 explicit specs
     layers: {base: <file of spec ids or 'census'>, variants: {name: {...}}}
+    vote:   {census: <file>, sets: {name: [families]}, thresholds: [[enter, exit], ...]}
+    clock:  {census: <file>, pairs: {fast: [slow, ...]}, slow: [...], twin_hold: true}
 
 The file must be committed before a run. A sealed period is scored only with
 ``--unseal <period>`` and a committed freeze file.
@@ -47,7 +49,7 @@ import polars as pl
 import yaml
 
 from pipeline.paths import repo_root
-from strategy import feed, nulls
+from strategy import feed, nulls, rules
 from strategy import spec as sp
 from strategy.census import account, declared_settings, load_declaration, make_asset, side_target
 from strategy.engine import load_cost_model
@@ -71,6 +73,97 @@ def scale_params(params: dict, m: float) -> dict:
         else:
             out[k] = max(2, int(round(v * m)))
     return out
+
+
+def vote_specs(v: dict, cadence: str) -> list[dict]:
+    """The consensus specs of a ``vote`` block at one timeframe, each with the
+    name of its set: every textbook setting of the set's families is a member."""
+    cdecl, _ = load_declaration(repo_root() / v["census"])
+    settings = [(name, params) for name, params, _ in declared_settings(cdecl)]
+    out = []
+    for set_name, fams in v["sets"].items():
+        if isinstance(fams, dict):                           # a control set: one rule under several seeds
+            members = [{"rule": fams["rule"], "params": {**fams["params"], "seed": int(seed)}} for seed in fams["seeds"]]
+        else:
+            members = [{"rule": n, "params": dict(p)} for n, p in settings if rules.RULES[n].family in fams]
+        for enter, exit_ in v["thresholds"]:
+            out.append({"set": set_name, "enter": float(enter), "exit": float(exit_), "members": len(members),
+                        "spec": {"rule": sp.VOTE, "params": {"enter": float(enter), "exit": float(exit_)},
+                                 "cadence": cadence, "members": members}})
+    return out
+
+
+def clock_specs(k: dict) -> list[dict]:
+    """The specs of a ``clock`` block: the slow textbook cells, and for each
+    (fast, slow) pair every setting with its lengths multiplied by the ratio
+    of the bar widths, bare and (with ``twin_hold``) held at least one slow
+    bar with a wait of one slow bar after an exit."""
+    cdecl, _ = load_declaration(repo_root() / k["census"])
+    skip = set(k.get("skip_rules") or [])
+    settings = [(name, params) for name, params, _ in declared_settings(cdecl) if name not in skip]
+    out = []
+    for c in k.get("slow") or []:
+        for n, p in settings:
+            out.append({"form": "slow", "fast": c, "slow": c, "ratio": 1, "rule": n, "base_params": dict(p),
+                        "spec": {"rule": n, "params": dict(p), "cadence": c}})
+    for fast, slows in k["pairs"].items():
+        for slow in slows:
+            ratio = feed.WIDTH_MS[slow] // feed.WIDTH_MS[fast]
+            for n, p in settings:
+                sc = scale_params(p, float(ratio))
+                row = {"fast": fast, "slow": slow, "ratio": int(ratio), "rule": n, "base_params": dict(p)}
+                out.append({**row, "form": "bare", "spec": {"rule": n, "params": sc, "cadence": fast}})
+                if k.get("twin_hold"):
+                    out.append({**row, "form": "twin", "spec": {"rule": n, "params": sc, "cadence": fast,
+                                                                "hold": {"min_hold": int(ratio), "cooldown": int(ratio)}}})
+    return out
+
+
+def layer_rows(decl: dict, lay: dict) -> list[dict]:
+    """Every spec of a ``layers`` block with its place in the comparison: the
+    bases, and per base and variant the variant itself, its placebo and its
+    warm base. A variant gate marked ``keep: true`` stays real in the placebo
+    and in the warm base, so the comparison isolates the other gates."""
+    side = decl.get("side", "long_flat")
+    cadences = decl["cadences"]
+    if isinstance(lay["base"], dict):                        # every spec of another declaration
+        bases = specs_of(load_declaration(repo_root() / lay["base"]["declaration"])[0])
+    elif isinstance(lay["base"], str):                       # a census declaration: every setting at every cadence
+        cdecl, _ = load_declaration(repo_root() / lay["base"])
+        bases = [sp.bare(name, params, c, side) for name, params, _ in declared_settings(cdecl) for c in cadences]
+    else:
+        bases = [sp.from_dict(d, side) for d in lay["base"]]
+    skip = set(lay.get("skip_rules") or [])
+    bases = [b for b in bases if b.rule not in skip]
+    bases += [sp.from_dict({**d, "cadence": c}, side) for d in lay.get("extra_bases") or [] for c in cadences]
+    rows = [{"role": "base", "base": b.id, "rule": b.rule, "cadence": b.cadence, "variant": None, "gated": False, "spec": b} for b in bases]
+    roll = float(lay.get("placebo_roll") or 0.0)
+    within = [[feed.ms(a), feed.ms(b)] for a, b in decl["periods"].values()] if lay.get("placebo_within_periods") else None
+    for b in bases:
+        own = list(b.to_dict().get("gates") or [])           # a base may bring gates of its own
+        for vname, v in lay["variants"].items():
+            d = b.to_dict()
+            for key in ("confirm", "hold", "exits"):
+                if key in v:
+                    d[key] = v[key]
+            gates, keep = [], []
+            for g in v.get("gates") or []:
+                g = dict(g)
+                keep.append(bool(g.pop("keep", False)))
+                if g.get("cadence") == "htf":                # the declared higher timeframe of the base
+                    g["cadence"] = lay["htf_map"][b.cadence]
+                gates.append(g)
+            if gates:
+                d["gates"] = gates + own
+            row = {"base": b.id, "rule": b.rule, "cadence": b.cadence, "variant": vname, "gated": bool(gates)}
+            rows.append({**row, "role": "variant", "spec": sp.from_dict(d, side)})
+            if gates and roll:                               # the same variant with its gate at the wrong times
+                rolled = [g if k else {**g, "roll": roll, **({"roll_within": within} if within else {})} for g, k in zip(gates, keep)]
+                rows.append({**row, "role": "placebo", "spec": sp.from_dict({**d, "gates": rolled + own}, side)})
+            if gates and lay.get("warm_base"):               # the same variant with its gates held open: its fair base
+                opened = [g if k else {**g, "open": True} for g, k in zip(gates, keep)]
+                rows.append({**row, "role": "warm", "spec": sp.from_dict({**d, "gates": opened + own}, side)})
+    return rows
 
 
 def specs_of(decl: dict, blocks: set[str] | None = None) -> list[sp.Spec]:
@@ -105,41 +198,19 @@ def specs_of(decl: dict, blocks: set[str] | None = None) -> list[sp.Spec]:
                     for pos in x["positive"]:
                         out.append(sp.from_dict({"rule": sp.XS_RANK, "params": {"n": n, "k": int(k), "positive": bool(pos)},
                                                  "cadence": c, "universe": list(decl["instruments"])}, side))
+    if "vote" in block:                                      # the consensus of whole rule families, per timeframe
+        for c in cadences:
+            for d in vote_specs(block["vote"], c):
+                out.append(sp.from_dict(d["spec"], side))
+    if "clock" in block:                                     # a slow clock's lookback read on a faster clock
+        for d in clock_specs(block["clock"]):
+            out.append(sp.from_dict(d["spec"], side))
     if "layers" in block:
-        lay = block["layers"]
-        if isinstance(lay["base"], str):                     # a census declaration: every setting at every cadence
-            cdecl, _ = load_declaration(repo_root() / lay["base"])
-            bases = [sp.bare(name, params, c, side) for name, params, _ in declared_settings(cdecl) for c in cadences]
-        else:
-            bases = [sp.from_dict(d, side) for d in lay["base"]]
-        skip = set(lay.get("skip_rules") or [])
-        bases = [b for b in bases if b.rule not in skip]
-        bases += [sp.from_dict({**d, "cadence": c}, side) for d in lay.get("extra_bases") or [] for c in cadences]
-        out += [b for b in bases if b.rule == sp.HOLD]       # buy and hold itself, as the base of its gated forms
-        if lay.get("include_bases"):
-            out += [b for b in bases if b.rule != sp.HOLD]
-        roll = float(lay.get("placebo_roll") or 0.0)
-        within = [[feed.ms(a), feed.ms(b)] for a, b in decl["periods"].values()] if lay.get("placebo_within_periods") else None
-        for b in bases:
-            for vname, v in lay["variants"].items():
-                d = b.to_dict()
-                for key in ("confirm", "hold", "exits"):
-                    if key in v:
-                        d[key] = v[key]
-                gates = []
-                for g in v.get("gates") or []:
-                    g = dict(g)
-                    if g.get("cadence") == "htf":            # the declared higher timeframe of the base
-                        g["cadence"] = lay["htf_map"][b.cadence]
-                    gates.append(g)
-                if gates:
-                    d["gates"] = gates
-                out.append(sp.from_dict(d, side))
-                if gates and roll:                           # the same variant with its gate at the wrong times
-                    d["gates"] = [{**g, "roll": roll, **({"roll_within": within} if within else {})} for g in gates]
-                    out.append(sp.from_dict(d, side))
-                if gates and lay.get("warm_base"):           # the same variant with its gates held open: its fair base
-                    out.append(sp.from_dict({**d, "gates": [{**g, "open": True} for g in gates]}, side))
+        rows = layer_rows(decl, block["layers"])
+        out += [r["spec"] for r in rows if r["role"] == "base" and r["spec"].rule == sp.HOLD]    # buy and hold, the base of its gated forms
+        if block["layers"].get("include_bases"):
+            out += [r["spec"] for r in rows if r["role"] == "base" and r["spec"].rule != sp.HOLD]
+        out += [r["spec"] for r in rows if r["role"] != "base"]
     seen, uniq = set(), []
     for s in out:
         if s.id not in seen:

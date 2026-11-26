@@ -241,3 +241,17 @@ def test_live_ticks_do_what_the_replay_does(tmp_path):
     assert "4 sleeves" in lines[0] and "book wealth" in lines[-1]
     for e in events:
         assert paper.event_line(e)
+
+
+def test_replay_of_a_vote_and_of_a_breadth_gate_equals_one_pass():
+    coins = {f"C{i}": make_bars(n=900, seed=60 + i) for i in range(6)}
+    hist = paper.History({(c, "time_5m"): b for c, b in coins.items()})
+    members = [{"rule": "sma_cross", "params": {"fast": 5, "slow": 20}}, {"rule": "roc", "params": {"n": 12}},
+               {"rule": "price_sma", "params": {"n": 30}}, {"rule": "donchian", "params": {"entry": 20, "exit": 10}}]
+    specs = [sp.from_dict({"rule": "vote", "params": {"enter": 0.75, "exit": 0.25}, "cadence": "time_5m", "members": members}),
+             sp.from_dict({"rule": "sma_cross", "params": {"fast": 5, "slow": 20}, "cadence": "time_5m",
+                           "gates": [{"rule": "breadth", "params": {"n": 40, "share": 0.5}, "universe": list(coins)}]})]
+    start = int(coins["C0"]["ts_ms"][399])
+    out = paper.replay_series(hist, specs, "time_5m", "C0", start, 300, 0.0012)
+    assert out["mismatch"] == [0, 0]
+    assert all(len(s.trips) > 2 for s in out["sleeves"])

@@ -1,0 +1,136 @@
+# CONSENSUS OF RULES -- one position per coin from the vote of many textbook
+# rules on the same timeframe.
+#
+# Why. The second pass scored each rule alone. Many rules on one coin enter
+# and leave the same moves a few bars apart, each paying its own costs. A
+# consensus trades once: it is in while enough of the rules are in. The
+# questions are whether the consensus keeps the timing of its members and
+# what it saves in round trips. No member is chosen: a set is every textbook
+# setting of one or more rule families, as declared for the 2020 census.
+#
+# The rule, built into the spec reader (strategy/spec.py):
+#
+#   rule: vote
+#   params: {enter: 0.6, exit: 0.4}
+#   members: [{rule: sma_cross, params: {fast: 10, slow: 50}}, ...]   # read on the spec's own bars
+#
+#   At each close the share is the number of members that are long over the
+#   number of members. The vote turns on when the share is at least `enter`,
+#   turns off when the share is below `exit`, and otherwise stays as it was.
+#   With enter = exit it is a plain majority with no memory. The reading is
+#   valid only where every member is valid (the slowest member sets the
+#   warm-up). It starts off, and any invalid bar puts it back to off, so the
+#   state never carries across a gap. Every member has one vote, so in the
+#   set of all trend rules the 30 moving-average settings outweigh the 13
+#   oscillator settings.
+#
+# Committed BEFORE the code that evaluates it runs on any data.
+
+id: static_vote_v1
+declared_utc: "2026-11-26"
+owner_directive: >-
+  2026-11-26: close gaps and bring new ideas to the strategy layer; a
+  rule-based approach with positive expectancy; faster timeframes matter.
+
+prior_looks:
+  - Every result of docs/STRATEGY_STATIC_V2.md, 2022 included. All three years below are seen years for the member rules. 2023 has not been fetched.
+  - The median rule has no timing value below 1h even before costs, so a consensus of such rules is not expected to have any there. The fast timeframes are run for completeness and for the round trips saved.
+  - Old record - blending the RETURNS of correlated sleeves diluted them (the fleet and combine tests). This is a different thing, one position from a blend of signals, and has no old result.
+
+source: klines
+source_note: Venue klines, not pipeline gold.
+history_start: "2020-01-01"
+side: long_flat
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+
+periods:
+  y2020: ["2020-01-01", "2021-01-01"]
+  y2021: ["2021-01-01", "2022-01-01"]
+  y2022: ["2022-01-15", "2023-01-01"]
+  y2023: ["2023-01-15", "2024-01-01"]    # sealed: not fetched, not read by this run
+sealed_periods: [y2023]
+embargo_days: 0
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+  min_round_trips: 30          # over the three years; a consensus trades far less than a rule
+null: all
+
+specs:
+  vote:
+    census: config/strategy_static_2020.yaml
+    sets:                       # every textbook setting of these families; controls are in no set
+      trend_ma:  [trend_ma]
+      trend_osc: [trend_osc]
+      breakout:  [breakout]
+      volume:    [volume]
+      trend_all: [trend_ma, trend_osc, breakout, volume]
+      reversion: [reversion]
+      coin_flips: {rule: coin_flip, params: {mean_hold: 24}, seeds: [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120]}   # the control: twenty coin flips vote
+    thresholds:                 # [enter, exit]
+      - [0.5, 0.5]
+      - [0.6, 0.4]
+      - [0.7, 0.3]
+      - [0.8, 0.2]
+  census: config/strategy_static_2020.yaml     # the members themselves, bare, in the same run: the base the consensus is compared with
+  list:
+    - {rule: hold, params: {}, cadence: time_5m}
+    - {rule: hold, params: {}, cadence: time_15m}
+    - {rule: hold, params: {}, cadence: time_30m}
+    - {rule: hold, params: {}, cadence: time_1h}
+    - {rule: hold, params: {}, cadence: time_2h}
+    - {rule: hold, params: {}, cadence: time_4h}
+
+# 6 sets x 4 thresholds x 6 timeframes = 144 consensus specs, 24 control consensus specs, plus 480 bare members
+# (the two census controls among them) and buy and hold.
+
+comparisons:
+  member_base: >-
+    Each consensus is set beside its own members on the same timeframe and
+    year: the median member and the upper-quartile member, in book wealth, in
+    round trips, and in what its timing can afford per side (the break-even
+    measure of the second pass). A consensus that only matches its median
+    member with fewer trades has saved fees, not found timing.
+  shift_test: the circular-shift test inside each year, as everywhere else.
+
+marks:                          # the three-year freeze rule, reviewed by the pipeline session before any run
+  robust: >-
+    Book wealth above 1.0 in at least two of the three years, AND in 2022 the
+    timing can afford more than zero per side: the result before costs is
+    above what holding the same coins made on the same bars for the same time
+    in the market. Being above buy and hold in a falling year is nearly free
+    for anything partly in cash; this leg asks for more than a cut in exposure.
+  skill: >-
+    Fisher-combined p-value of the three yearly pooled shift tests at most
+    0.01, AND the 2022 p-value on its own at most 0.20, so two rising years
+    cannot carry the mark alone.
+  frozen_for_2023: robust and skill, and eligible. Every such spec goes to the sealed year; none is picked by hand.
+  controls_through_the_rule: >-
+    The no-skill controls of this run are put through the same rule and the
+    number that pass is reported. If a control passes, the rule is too weak
+    and nothing is frozen from this declaration until it is tightened.
+  controls_here: the 24 coin-flip consensus specs, and the two census controls at six timeframes.
+
+expected:
+  - Round trips fall sharply as the band widens from 0.5/0.5 to 0.8/0.2.
+  - At 1h to 4h the trend sets hold the timing of their better members. At 5m to 30m there is no timing to hold.
+  - The reversion set loses, as its members do.
+  - 2022 stays a losing year for a long-or-cash consensus; the comparison there is with buy and hold (0.30) and with the members.
+
+multiplicity:
+  trials: 144 consensus specs; every one is reported
+  note: >-
+    The thresholds are four fixed bands, not a search, and the sets are the
+    census families. The three development years have all been seen for the
+    members, so a consensus that looks good on them is weak evidence. 2023 is
+    the test, read once, after the owner agrees to spend it.
+
+live_note: >-
+  The vote with a band has memory, so a live book needs enough history for
+  the share to have left the band at least once. This is measured, not
+  assumed: every consensus spec is replayed bar by bar on a 3,000-bar history
+  and compared with the one-pass reading, and the number of decisions that
+  differ is reported per spec. A spec that differs is not frozen unless a
+  longer history_bars brings the count to zero, and that history is then
+  written into its book.

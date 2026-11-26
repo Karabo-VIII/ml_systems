@@ -245,3 +245,146 @@ def test_xs_rank_equals_a_plain_ranking_and_never_reads_ahead():
         sp.from_dict({"rule": "xs_rank", "params": {"n": 12, "k": 3}, "cadence": "time_5m"})          # no universe
     with pytest.raises(KeyError):
         sp.from_dict({"rule": "roc", "params": {"n": 12}, "cadence": "time_5m", "universe": universe})
+
+
+MEMBERS = [{"rule": "sma_cross", "params": {"fast": 5, "slow": 20}}, {"rule": "roc", "params": {"n": 12}},
+           {"rule": "price_sma", "params": {"n": 30}}, {"rule": "donchian", "params": {"entry": 20, "exit": 10}},
+           {"rule": "rsi_trend", "params": {"n": 14, "hi": 55.0, "lo": 45.0}}]
+
+
+def test_vote_equals_a_plain_loop_and_resets_on_an_invalid_bar():
+    bars = make_bars(n=900, seed=5)
+    w = {("T", "time_5m"): bars}
+    singles = [rules.compute(m["rule"], m["params"], bars) for m in MEMBERS]
+    count = sum((st > 0).astype(int) for st, _ in singles)
+    all_valid = np.logical_and.reduce([va for _, va in singles])
+    for enter, exit_ in ((0.6, 0.6), (0.6, 0.4), (0.8, 0.2), (1.0, 0.2)):
+        s = sp.from_dict({"rule": "vote", "params": {"enter": enter, "exit": exit_}, "cadence": "time_5m", "members": MEMBERS})
+        assert sp.from_dict(s.to_dict()) == s and s.family == "consensus" and s.id.startswith(f"vote({enter:g},{exit_:g})|time_5m|of[5:")
+        st, va = sp.evaluate(s, "T", getter(w))
+        assert np.array_equal(va, all_valid)
+        on, want = False, np.zeros(900, dtype=bool)
+        for t in range(900):
+            if not all_valid[t]:
+                on = False                                   # an invalid bar puts the vote back to off
+            elif count[t] >= enter * 5 - 1e-9:
+                on = True
+            elif count[t] < exit_ * 5 - 1e-9:
+                on = False
+            want[t] = on
+        assert np.array_equal(st > 0, want), (enter, exit_)
+        assert want.any() and not want.all()
+    wide = sp.evaluate(sp.from_dict({"rule": "vote", "params": {"enter": 0.8, "exit": 0.2}, "cadence": "time_5m", "members": MEMBERS}), "T", getter(w))[0]
+    plain = sp.evaluate(sp.from_dict({"rule": "vote", "params": {"enter": 0.6, "exit": 0.6}, "cadence": "time_5m", "members": MEMBERS}), "T", getter(w))[0]
+    assert np.abs(np.diff(wide)).sum() < np.abs(np.diff(plain)).sum()          # a wider band trades less
+    # a hole in one member's inputs resets the state, whatever it was
+    holed = {k: v.copy() for k, v in bars.items()}
+    holed["close"][500] = np.nan
+    st, va = sp.evaluate(sp.from_dict({"rule": "vote", "params": {"enter": 0.6, "exit": 0.2}, "cadence": "time_5m", "members": MEMBERS}),
+                         "T", getter({("T", "time_5m"): holed}))
+    assert not va[500] and st[500] == 0
+    for bad in ({"rule": "vote", "params": {"enter": 0.6, "exit": 0.4}, "cadence": "time_5m"},                       # no members
+                {"rule": "vote", "params": {"enter": 0.4, "exit": 0.6}, "cadence": "time_5m", "members": MEMBERS},   # exit above enter
+                {"rule": "vote", "params": {"enter": 0.6, "exit": 0.4}, "cadence": "time_5m", "members": [{"rule": "nope", "params": {}}]},
+                {"rule": "roc", "params": {"n": 5}, "cadence": "time_5m", "members": MEMBERS},
+                {"rule": "vote", "params": {"enter": 0.6, "exit": 0.4}, "cadence": "time_5m", "members": MEMBERS, "side": "long_short"}):
+        with pytest.raises((KeyError, ValueError)):
+            sp.from_dict(bad)
+
+
+def test_vote_never_reads_ahead_and_a_short_history_agrees_once_the_share_has_left_the_band():
+    bars = make_bars(n=1500, seed=11)
+    w = {("T", "time_5m"): bars}
+    s = sp.from_dict({"rule": "vote", "params": {"enter": 0.6, "exit": 0.4}, "cadence": "time_5m", "members": MEMBERS})
+    full, _ = sp.evaluate(s, "T", getter(w))
+    rng = np.random.default_rng(1)
+    for t in rng.integers(600, 1499, 40):
+        cut = {k: v[: t + 1] for k, v in bars.items()}
+        assert sp.reading(s, "T", getter({("T", "time_5m"): cut})) == full[t]            # later bars removed
+        short = {k: v[t + 1 - 400: t + 1] for k, v in bars.items()}
+        assert sp.reading(s, "T", getter({("T", "time_5m"): short})) == full[t]          # only the last 400 bars kept
+
+
+def test_breadth_gate_equals_a_plain_count_and_never_reads_ahead():
+    w, universe = xs_world()
+    g = {"rule": "breadth", "params": {"n": 50, "share": 0.5}, "universe": universe}
+    s = sp.from_dict({"rule": "hold", "params": {}, "cadence": "time_5m", "gates": [g]})
+    assert sp.from_dict(s.to_dict()) == s and "gate[breadth(50,0.5)among[8:" in s.id
+    assert sp.series_needed(s, "C2")[0] == ("C2", "time_5m") and len(sp.series_needed(s, "C2")) == len(universe)
+    paths = {}
+    for inst in ("C2", "LATE"):
+        st, va = sp.evaluate(s, inst, getter(w))
+        ts = w[(inst, "time_5m")]["ts_ms"]
+        for t in range(0, ts.size, 5):
+            up = known = 0
+            for u in universe:
+                b = w[(u, "time_5m")]
+                i = int(np.searchsorted(b["ts_ms"], ts[t], side="right")) - 1
+                if i >= 49:
+                    known += 1
+                    up += b["close"][i] > b["close"][i - 49: i + 1].mean()
+            ok = known >= 5
+            assert bool(va[t]) == ok and bool(st[t]) == bool(ok and up >= 0.5 * known - 1e-9), (inst, t)
+        paths[inst] = dict(zip(ts.tolist(), st.tolist()))
+        t = ts.size - 30                                                         # later bars removed, and a short history
+        now = ts[t]
+
+        def upto(i, c, keep=0):
+            b = w[(i, c)]
+            hi = int(np.searchsorted(b["ts_ms"], now, side="right"))
+            return {col: v[(max(0, hi - keep) if keep else 0): hi] for col, v in b.items()}
+
+        assert sp.reading(s, inst, upto) == st[t] and sp.reading(s, inst, lambda i, c: upto(i, c, 120)) == st[t]
+    common = set(paths["C2"]) & set(paths["LATE"])                               # one path for every coin, where both have bars
+    assert len(common) > 300 and all(paths["C2"][k] == paths["LATE"][k] for k in common)
+    assert 0 < sum(paths["C2"].values()) < len(paths["C2"])
+    for bad in ({**g, "universe": []}, {**g, "instrument": "C1"}, {"rule": "price_sma", "params": {"n": 5}, "universe": universe},
+                {"rule": "breadth", "params": {"n": 50}, "universe": universe}):
+        with pytest.raises(KeyError):
+            sp.from_dict({"rule": "hold", "params": {}, "cadence": "time_5m", "gates": [bad]})
+
+
+def test_a_kept_gate_stays_real_in_the_placebo_and_the_warm_base_and_the_common_placebo_path_is_one_path():
+    from strategy import surface
+    w, universe = xs_world(n=900)
+    decl = {"side": "long_flat", "cadences": ["time_5m"], "periods": {"a": ["2020-01-01", "2020-01-02"]}}
+    lay = {"base": [{"rule": "roc", "params": {"n": 12}, "cadence": "time_5m"}], "warm_base": True, "placebo_roll": 0.5,
+           "variants": {"both": {"gates": [{"rule": "price_sma", "params": {"n": 30}, "keep": True},
+                                           {"rule": "breadth", "params": {"n": 50, "share": 0.5}, "universe": universe}]},
+                        "plain": {"gates": [{"rule": "price_sma", "params": {"n": 30}}]}}}
+    rows = surface.layer_rows(decl, lay)
+    by = {(r["variant"], r["role"]): r["spec"] for r in rows}
+    assert [r["role"] for r in rows] == ["base", "variant", "placebo", "warm", "variant", "placebo", "warm"]
+    kept_p, kept_w = by[("both", "placebo")].gates, by[("both", "warm")].gates
+    assert not kept_p[0].roll and kept_p[1].roll == 0.5 and not kept_w[0].open and kept_w[1].open
+    assert by[("plain", "placebo")].gates[0].roll == 0.5 and by[("plain", "warm")].gates[0].open
+    assert by[("both", "variant")].gates == tuple(sp.from_dict(by[("both", "variant")].to_dict()).gates)
+    # the warm base of the composite is the rule behind the kept gate alone, on the breadth gate's valid bars
+    warm, wv = sp.evaluate(by[("both", "warm")], "C2", getter(w))
+    alone, av = sp.evaluate(by[("plain", "variant")], "C2", getter(w))
+    assert np.array_equal(warm[wv], alone[wv]) and wv.sum() < av.sum()
+    # the rolled breadth path is one path for every coin with the same bars
+    hold_p = sp.from_dict({"rule": "hold", "params": {}, "cadence": "time_5m",
+                           "gates": [{"rule": "breadth", "params": {"n": 50, "share": 0.5}, "universe": universe, "roll": 0.5}]})
+    a, _ = sp.evaluate(hold_p, "C1", getter(w))
+    b, _ = sp.evaluate(hold_p, "C4", getter(w))
+    assert np.array_equal(a, b) and 0 < a.sum() < a.size
+
+
+def test_clock_specs_scale_every_length_by_the_ratio_of_the_bar_widths():
+    from strategy import surface
+    k = {"census": "config/strategy_static_2020.yaml", "skip_rules": ["coin_flip", "dow_weekday"],
+         "pairs": {"time_15m": ["time_4h"], "time_1h": ["time_2h"]}, "slow": ["time_4h"], "twin_hold": True}
+    rows = surface.clock_specs(k)
+    pick = lambda form, fast, slow, rule: [r for r in rows if (r["form"], r["fast"], r["slow"], r["rule"]) == (form, fast, slow, rule)]
+    slow = pick("slow", "time_4h", "time_4h", "sma_cross")
+    assert {"fast": 10, "slow": 50} in [r["spec"]["params"] for r in slow]
+    bare = [r for r in pick("bare", "time_15m", "time_4h", "sma_cross") if r["base_params"] == {"fast": 10, "slow": 50}][0]
+    assert bare["ratio"] == 16 and bare["spec"] == {"rule": "sma_cross", "params": {"fast": 160, "slow": 800}, "cadence": "time_15m"}
+    twin = [r for r in pick("twin", "time_15m", "time_4h", "sma_cross") if r["base_params"] == {"fast": 10, "slow": 50}][0]
+    assert twin["spec"]["hold"] == {"min_hold": 16, "cooldown": 16} and twin["spec"]["params"] == bare["spec"]["params"]
+    kelt = pick("bare", "time_1h", "time_2h", "keltner")[0]
+    assert kelt["ratio"] == 2 and kelt["spec"]["params"] == {"n": 40, "k": 2.0}                 # a multiplier is not a length
+    assert not [r for r in rows if r["rule"] in ("coin_flip", "dow_weekday")]
+    for r in rows:
+        sp.from_dict(r["spec"])

@@ -1,0 +1,134 @@
+# A SLOW RULE ON A FAST CLOCK -- what is a faster decision clock worth when the
+# lookback is held equal?
+#
+# Why. The owner wants to trade 5m to 4h. The second pass found that a
+# textbook rule's timing pays its costs only from 1h up. But every rule there
+# had its lookback shrink with its timeframe: SMA(10, 50) on 5m bars looks
+# back four hours, on 4h bars eight days. This run separates the two things.
+# It takes the 1h, 2h and 4h rules and reads the SAME clock-time lookback on
+# faster bars: SMA(10, 50) of 4h bars becomes SMA(160, 800) of 15m bars. The
+# fast-clock rule can act up to one slow bar earlier, and it can also flip
+# back and forth around its threshold. A twin with a minimum hold and a
+# cooldown of one slow bar tells the two apart.
+#
+# Committed BEFORE its run.
+
+id: static_clock_v1
+declared_utc: "2026-11-26"
+owner_directive: >-
+  2026-11-26: close gaps and bring new ideas to the strategy layer; the
+  working timeframes are 5m to 4h.
+
+prior_looks:
+  - Every result of docs/STRATEGY_STATIC_V2.md, 2022 included. The settings grid there already holds the fast-clock cells with a ratio of 2, 3 and 4 (lengths scaled up to x4), bare, for the three years; they were read as a settings surface, never paired with their slow-clock cell.
+  - The pipeline session's expectation, recorded before the run - a faster clock at equal lookback mostly adds flip-flops around the threshold.
+
+source: klines
+source_note: Venue klines, not pipeline gold.
+history_start: "2020-01-01"
+side: long_flat
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+
+periods:
+  y2020: ["2020-01-01", "2021-01-01"]
+  y2021: ["2021-01-01", "2022-01-01"]
+  y2022: ["2022-01-15", "2023-01-01"]
+  y2023: ["2023-01-15", "2024-01-01"]    # sealed: not fetched, not read by this run
+sealed_periods: [y2023]
+embargo_days: 0
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+  min_round_trips: 30
+null: all
+
+specs:
+  clock:
+    census: config/strategy_static_2020.yaml
+    skip_rules: [coin_flip, dow_weekday]
+    pairs:                      # fast clock: the slow clocks whose lookback it takes (lengths x the ratio of the bar widths)
+      time_5m:  [time_1h, time_2h, time_4h]     # x12, x24, x48
+      time_15m: [time_1h, time_2h, time_4h]     # x4,  x8,  x16
+      time_30m: [time_1h, time_2h, time_4h]     # x2,  x4,  x8
+      time_1h:  [time_2h, time_4h]              # x2,  x4
+      time_2h:  [time_4h]                       # x2
+    slow: [time_1h, time_2h, time_4h]           # the textbook cells themselves, in the same run
+    twin_hold: true             # each fast-clock cell also with hold {min_hold: ratio, cooldown: ratio}: one slow bar each
+  list:                         # buy and hold on every clock, the base of the break-even measure
+    - {rule: hold, params: {}, cadence: time_5m}
+    - {rule: hold, params: {}, cadence: time_15m}
+    - {rule: hold, params: {}, cadence: time_30m}
+    - {rule: hold, params: {}, cadence: time_1h}
+    - {rule: hold, params: {}, cadence: time_2h}
+    - {rule: hold, params: {}, cadence: time_4h}
+
+# 12 pairs x 78 settings x 2 (bare, twin) + 3 x 78 slow cells = 2,106 specs.
+
+equal_lookback:
+  rule: >-
+    Every integer length of the setting is multiplied by the ratio of the bar
+    widths. Thresholds and multipliers are left as they are.
+  not_equivalent:
+    bar_range: [supertrend, psar, atr_channel, keltner, range_expansion, ibs_revert, streak_revert, pivot_trend, fractal_break, bop, emv, tsmom_va]
+    fixed_level: [rsi_trend, rsi_revert, rsi_dip_hold, rsi_bounce, rsi2_pullback, mfi_trend, mfi_fade, adx_trend, ult_osc, cmf]
+  why: >-
+    bar_range - these rules measure against the range of ONE bar (an ATR
+    multiple, a bar's own range, a per-bar step) or have no length to scale.
+    One 15m bar's range is about a quarter of a 4h bar's, so their fast-clock
+    form is a tighter, different rule. fixed_level (added on the pipeline
+    session's review) - these sum per-bar changes and compare the result with
+    a fixed level. Over sixteen times as many smaller bars the ups and downs
+    cancel more, the reading sits nearer its middle, and a 30/70 or a 25
+    means something else. Rules that compare prices or levels over a span
+    (average crosses, rate of change, MACD, channels, Bollinger and
+    stochastic position, Aroon, CCI) are taken as equivalent. Both lists were
+    fixed by reading strategy/rules.py before the run. The two groups are run
+    and reported apart; the headline is taken over the other rules.
+  warm_up: >-
+    A scaled length covers the same clock time as its slow form (SMA 9,600 on
+    5m bars and SMA 200 on 4h bars are both 33 days), so a pair warms up
+    together. Each pair is scored on the fast cell's and the slow cell's own
+    eligible coins, which coincide; the report checks that and says so.
+
+comparisons:
+  pair: each fast-clock cell with the slow-clock textbook cell of the same setting, in the same year, on the equal-weight book
+  measures:
+    - change in book wealth (log)
+    - round trips, fast over slow
+    - what the timing can afford per side (the break-even measure of the second pass), fast minus slow
+    - the shift-test p-value of the fast-clock cell
+  decision_clock_value: the bare fast-clock cell minus the slow cell, before costs. Earlier action shows here, and so does churn.
+  churn_controlled: the twin minus the slow cell. The twin cannot leave within one slow bar of entering nor re-enter within one slow bar of leaving, so what is left is earlier action.
+
+reading: >-
+  A fast clock "pays" for a slow clock at a ratio when, in each of the three
+  years, the median over the equivalent rules of the change in book wealth
+  after costs is above 0 and at least 60% of the rules improve. Reported for
+  the bare cell and for the twin. This is a description of the three seen
+  years; nothing is frozen from the bare or twin cells unless a ratio pays,
+  and then every equivalent rule's twin at that ratio that passes the
+  three-year freeze rule goes to the sealed year, none picked by hand.
+
+freeze_rule:
+  robust: >-
+    Book wealth above 1.0 in at least two of the three years, AND in 2022 the
+    timing can afford more than zero per side (the result before costs is
+    above what holding made on the same bars for the same time in the market).
+  skill: Fisher-combined p-value of the three yearly pooled shift tests at most 0.01, AND the 2022 p-value on its own at most 0.20.
+  controls_through_the_rule: >-
+    The census controls are not in this run (they have no lookback to scale
+    in a meaningful way). The count of controls passing the same rule is
+    taken from config/static_vote_v1.yaml and quoted beside any freeze here.
+
+expected:
+  - Round trips rise with the ratio for the bare cell; the twin holds them near the slow cell's.
+  - Before costs the fast clock gains a little on trend rules (earlier exits in falls). After costs the bare cell loses it at the high ratios.
+
+multiplicity:
+  trials: 12 pairs x 2 forms = 24 readings; every one is reported
+
+live_note: >-
+  A x48 setting needs up to 9,600 bars of history (SMA 200 x 48), more than
+  the paper engine's default 3,000. A book that carries one sets history_bars
+  above its longest length.

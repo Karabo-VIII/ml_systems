@@ -1,0 +1,109 @@
+# MARKET-STATE GATES -- breadth, and the coin's own trend with breadth.
+#
+# Why. In the second pass one gate kept timing value in all three years: the
+# coin's own 200-bar average (self200). The BTC gate cut exposure with no
+# timing value. Breadth is the cross-coin form of the gate that worked: the
+# share of the coins that are above their own average. This run puts breadth
+# through exactly the judgment the other gates had: every rule, a warm base,
+# and a placebo moved inside each year.
+#
+# The gate, built into the spec reader (strategy/spec.py):
+#
+#   gates:
+#     - {rule: breadth, params: {n: 200, share: 0.5}, universe: [BTCUSDT, ...]}
+#
+#   On the gate's bars (the spec's own timeframe unless the gate names one),
+#   each coin of the universe is read against its own n-bar simple average,
+#   as of the last of its bars closed at or before that close. The gate is on
+#   when the coins above their average are at least `share` of the coins
+#   whose average is defined. It is valid when at least five coins are
+#   defined. Like every gate it joins to the strategy's bars as of the close.
+#
+# Committed BEFORE the code that evaluates it runs on any data.
+
+id: static_state_v1
+declared_utc: "2026-11-26"
+owner_directive: >-
+  2026-11-26: close gaps and bring new ideas to the strategy layer before a
+  walkthrough; positive expectancy is the measure.
+
+prior_looks:
+  - Every result of docs/STRATEGY_STATIC_V2.md, 2022 included - in particular that self200 kept timing value in 2022 and the BTC gate did not. The three years below are seen years.
+  - The expectancy ledger (config/static_expectancy_v1.yaml) was declared before this file and tabulates breadth as a descriptive state on DAILY 200-day averages. Its tables were not read before this declaration was committed.
+  - Old record - a breadth gate was tested once and found subsumed by the BTC gate, on rising folds only. The pipeline session proposed re-testing it here.
+
+source: klines
+source_note: Venue klines, not pipeline gold.
+history_start: "2020-01-01"
+side: long_flat
+instruments: &u10 [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+
+periods:
+  y2020: ["2020-01-01", "2021-01-01"]
+  y2021: ["2021-01-01", "2022-01-01"]
+  y2022: ["2022-01-15", "2023-01-01"]
+  y2023: ["2023-01-15", "2024-01-01"]    # sealed: not fetched, not read by this run
+sealed_periods: [y2023]
+embargo_days: 0
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+  min_round_trips: 100
+null: all
+
+specs:
+  layers:
+    base: config/strategy_static_2020.yaml
+    include_bases: true
+    skip_rules: [coin_flip, dow_weekday]
+    extra_bases: [{rule: hold, params: {}}]     # buy and hold, so each gate is also put on plain exposure
+    warm_base: true
+    placebo_roll: 0.5
+    placebo_within_periods: true
+    variants:
+      breadth200:      {gates: [{rule: breadth, params: {n: 200, share: 0.5}, universe: *u10}]}
+      breadth_d50:     {gates: [{rule: breadth, params: {n: 50, share: 0.5}, cadence: time_1d, universe: *u10}]}
+      self200:         {gates: [{rule: price_sma, params: {n: 200}}]}      # re-run on three years, the reference
+      self200_breadth: {gates: [{rule: price_sma, params: {n: 200}, keep: true}, {rule: breadth, params: {n: 200, share: 0.5}, universe: *u10}]}
+
+comparisons:
+  as_layers_v2: >-
+    Exactly the comparisons of config/static_layers_v2.yaml: raw effect =
+    variant minus warm base; placebo effect = placebo minus warm base; timing
+    value = variant minus placebo, which is the verdict. Each variant is also
+    put on buy and hold.
+  breadth_against_self200: >-
+    In self200_breadth the self200 gate is KEPT real in the warm base and in
+    the placebo: the warm base is the rule behind self200 with breadth held
+    open, and the placebo moves only the breadth path. So its timing value
+    answers one question: does breadth add timing to the gate that already
+    works, or only cut more exposure. The traded coin is one of the ten in
+    its own breadth, so breadth partly contains self200; that is why the
+    composite isolates it.
+  common_path: >-
+    The breadth path is the same series for every coin on a timeframe (up to
+    which bars a coin has), and its placebo is the same path moved by the same
+    amount, since each spec builds it the same way. A test guards this.
+
+helps: >-
+  In each of the three years on its own - the median over rules of the timing
+  value in book wealth (log) is above 0, and the variant's book wealth is
+  above its placebo's for at least 60% of rules. Pairs are taken over rules
+  where the variant, its base and its placebo are all eligible.
+frozen_for_2023: >-
+  Each helping variant applied to each frozen textbook setting of the same
+  timeframe (the 56 of config/static_sealed_2022_freeze.yaml, fixed before
+  2022 was read), if the layered cell is eligible. No cell is picked by hand.
+
+expected:
+  - breadth_d50 behaves like the BTC gate (the coins move together) - an exposure cut with little timing value.
+  - breadth200 on the strategy's own timeframe is nearer to self200 and may share some of its timing value.
+  - self200 passes again on 2020 and 2021 at 30m and 4h, since those years' numbers are the ones that froze it; 2022 is the year that can disagree.
+
+multiplicity:
+  trials: 4 variants x 6 timeframes = 24 verdicts, each on three years; every one is reported
+  note: >-
+    The three years have been seen and the gate idea follows from what was
+    seen on them, so a pass here is weak evidence. 2023 is the test, read
+    once, after the owner agrees to spend it.

@@ -207,8 +207,12 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `config/static_sealed_2022_freeze.yaml` | The lists fixed for the sealed year from 2020 and 2021 numbers only: the carried 2020 ranking, the plateau settings, the layered cells, and the cells whose timing paid the fee |
 | `config/static_sealed_2022_layers.yaml` | The sealed year, part 3: every spec of the layers declaration on 2022 |
 | `config/static_sealed_2022_perm.yaml` | The sealed year, part 2: the settings grid on 2022 |
+| `config/static_state_v1.yaml` | Declaration of the market-state gates: breadth (share of the ten coins above their own average) judged like every gate, with the own-average gate as reference and the composite that isolates what breadth adds |
+| `config/static_state_xs_v1.yaml` | Declaration of the cross-sectional ranking rule behind the own-average and breadth gates, on the 96 ranking specs |
+| `config/static_vote_v1.yaml` | Declaration of the consensus rule: one position per coin from the share of a whole rule family that is long, with an enter/exit band, a coin-flip consensus as control, and the three-year freeze rule |
 | `config/static_xsect_v1.yaml` | Declaration of the cross-sectional ranking rule (hold the coins that rose most), 96 specs on six timeframes, written before its code and before any 2022 result was seen |
 | `config/static_xsect_v1_freeze.yaml` | The cross-sectional specs frozen for the sealed year: every one that was robust with the skill mark on 2020 and 2021 |
+| `config/static_clock_v1.yaml` | Declaration of the clock study: the 1h, 2h and 4h rules read at equal clock-time lookback on faster bars, bare and with a one-slow-bar hold twin, to separate a faster decision clock from a shorter lookback |
 | `config/static_expectancy_v1.yaml` | Declaration of the expectancy ledger: the per-trade result of every frozen strategy by year and by four market states at entry, each state fixed before the run and read causally |
 | `config/static_2020_v1_crypto_freeze.yaml` | The crypto ranking frozen on the discovery months of the 2020 static census, committed before the sealed months were read |
 | `config/strategy_static_2020_neighbours.yaml` | Robustness description written after the crypto verdict: each validated rule with its lengths 25% shorter and longer; selects nothing |

@@ -1,0 +1,89 @@
+# CROSS-SECTIONAL RANKING BEHIND THE MARKET-STATE GATES.
+#
+# Why. Two things kept something in the sealed 2022 read: the ranking rule
+# (hold the coins that rose most; the only family whose timing skill stayed
+# above the luck rate) and the coin's own 200-bar average as a gate (the only
+# gate with timing value in all three years). Both lost money in 2022 all the
+# same. This run puts the one behind the other, and behind breadth, with the
+# same judgment every gate gets: a warm base and a placebo moved inside each
+# year. The pipeline session proposed the composite; the old project's one
+# untested lead (concentrate only when the regime allows) is the same idea.
+#
+# The bases are exactly the 96 specs of config/static_xsect_v1.yaml. The gates
+# are those of config/static_state_v1.yaml.
+#
+# Committed BEFORE its run.
+
+id: static_state_xs_v1
+declared_utc: "2026-11-26"
+owner_directive: >-
+  2026-11-26: close gaps and bring new ideas to the strategy layer before a
+  walkthrough; positive expectancy is the measure.
+
+prior_looks:
+  - Every result of docs/STRATEGY_STATIC_V2.md, 2022 included - the ranking rule's 2022 numbers and the self200 gate's. The three years below are seen years, and this composite was put together because of what was seen on them.
+  - No output of config/static_state_v1.yaml had been read when this file was committed.
+
+source: klines
+source_note: Venue klines, not pipeline gold.
+history_start: "2020-01-01"
+side: long_flat
+instruments: &u10 [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+
+periods:
+  y2020: ["2020-01-01", "2021-01-01"]
+  y2021: ["2021-01-01", "2022-01-01"]
+  y2022: ["2022-01-15", "2023-01-01"]
+  y2023: ["2023-01-15", "2024-01-01"]    # sealed: not fetched, not read by this run
+sealed_periods: [y2023]
+embargo_days: 0
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+  min_round_trips: 100
+null: all
+
+specs:
+  layers:
+    base: {declaration: config/static_xsect_v1.yaml}
+    include_bases: true
+    warm_base: true
+    placebo_roll: 0.5
+    placebo_within_periods: true
+    variants:
+      self200:         {gates: [{rule: price_sma, params: {n: 200}}]}
+      breadth200:      {gates: [{rule: breadth, params: {n: 200, share: 0.5}, universe: *u10}]}
+      self200_breadth: {gates: [{rule: price_sma, params: {n: 200}, keep: true}, {rule: breadth, params: {n: 200, share: 0.5}, universe: *u10}]}
+  list:                         # buy and hold on every clock, the base of the break-even measure
+    - {rule: hold, params: {}, cadence: time_5m}
+    - {rule: hold, params: {}, cadence: time_15m}
+    - {rule: hold, params: {}, cadence: time_30m}
+    - {rule: hold, params: {}, cadence: time_1h}
+    - {rule: hold, params: {}, cadence: time_2h}
+    - {rule: hold, params: {}, cadence: time_4h}
+
+comparisons:
+  as_layers_v2: >-
+    Raw effect = variant minus warm base; placebo effect = placebo minus warm
+    base; timing value = variant minus placebo, which is the verdict. In
+    self200_breadth the self200 gate is kept real in the warm base and the
+    placebo, so its timing value is what breadth adds to self200.
+  pairs: over the ranking specs of one timeframe where the variant, its warm base and its placebo are all eligible
+
+helps: >-
+  In each of the three years on its own - the median over the ranking specs
+  of the timing value in book wealth (log) is above 0, and the variant's book
+  wealth is above its placebo's for at least 60% of them.
+frozen_for_2023: >-
+  Each helping variant applied to each ranking spec of that timeframe that
+  was frozen before 2022 was read (config/static_xsect_v1_freeze.yaml), if
+  the layered cell is eligible. None is picked by hand.
+
+expected:
+  - With `positive: true` the ranking rule already sits out when its coin is falling over the lookback, so self200 adds less there than on the plain ranking.
+  - 2022 stays below 1.0 for most cells; the gate's value there is the comparison with its placebo, not a profit.
+
+multiplicity:
+  trials: 3 variants x 6 timeframes = 18 verdicts on three seen years; every one is reported
+  note: a pass is weak evidence on seen years. 2023 is the test, read once, after the owner agrees to spend it.
