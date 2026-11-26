@@ -1,0 +1,84 @@
+# CROSS-SECTIONAL RANKING -- the first non-indicator book, declared before its
+# code exists and before any 2022 result has been seen.
+#
+# Every rule so far reads one coin's own chart. This one compares the coins
+# with each other: hold the few that have risen most. It is the plainest
+# member of layer 3 (static, non-indicator books) in docs/STRATEGY_CATALOG.md.
+#
+# When this file was committed the sealed sitting of 2022 was running and no
+# output of it had been opened. So this family can still take its own single
+# read of 2022 later, by the mechanical rule below, as a fifth part of that
+# sitting. Nothing here may be changed after a 2022 result has been seen.
+
+id: static_xsect_v1
+declared_utc: "2026-11-26"
+layer: "3. static, non-indicator books: cross-sectional ranking"
+owner_directive: >-
+  2026-11-26: explore the strategy layer thoroughly and methodically, no ML;
+  work through the other layers; diligent discovery, not number-hunting.
+
+prior_looks:
+  - 2020 and 2021 have been read for every indicator rule. Which coins rose most in each year is known in general terms.
+  - The old projects reported cross-sectional selection as the one lane that validated for them, on larger universes (25 to 100 coins) and mostly at 1d.
+  - No 2022 result of any kind had been seen when this was committed.
+  - Ten coins that move largely together (about 2.4 independent in 2020) are a thin cross-section. A weak result here says little about a wide universe.
+
+# ---- the rule, exactly -------------------------------------------------------
+rule:
+  name: xs_rank
+  params: {n: lookback in bars, k: how many coins to hold, positive: true or false}
+  definition: >-
+    At the close of each bar, take every coin of the universe that has a bar
+    closed at or before this close, and its return over the last n bars of
+    its own series (close divided by the close n bars earlier, less one), read
+    as of this close. A coin's rank is one plus the number of coins with a
+    strictly higher return. The coin is held while its rank is at most k and,
+    when positive is true, its own return is above zero. Otherwise it is in
+    cash.
+  valid: the coin's own return is defined and at least five coins have a defined return
+  sizing: one unit per held coin, as for every other rule; the book is the equal-weight mean over eligible coins, so it is about k tenths invested
+  fill_and_costs: decided at the close, filled at the next open, the declared costs on every change
+
+source: klines
+source_note: Venue klines, not pipeline gold.
+history_start: "2020-01-01"
+side: long_flat
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+universe: the ten instruments above
+cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+
+# One lookback per clock horizon, so the same four horizons are tried at every
+# timeframe: n = horizon / bar width. 6 timeframes x 4 horizons x 2 x 2 = 96 specs.
+specs:
+  xs_rank:
+    horizons_hours: [24, 72, 168, 480]     # 1, 3, 7 and 20 days
+    k: [3, 5]
+    positive: [false, true]
+
+periods:
+  y2020: ["2020-01-01", "2021-01-01"]
+  y2021: ["2021-01-01", "2022-01-01"]
+  y2022: ["2022-01-15", "2023-01-01"]
+sealed_periods: [y2022]
+embargo_days: 0
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+  min_round_trips: 100
+null: all
+
+cell_marks:                # the same marks as the settings grid
+  M1_profit: book wealth above 1.0 in 2020 and in 2021, each on its own
+  M2_expectancy: net result per round trip above 0 in 2020 and in 2021, each on its own
+  M3_skill: Fisher's combined p of the two yearly pooled shift-null p-values at most 0.01
+  M4_eligible: the eligibility block above
+  robust: M1 and M2 and M4
+reported:
+  - Every one of the 96 specs, pass or fail, beside the declared indicator rules at the same timeframe.
+  - What the rule's timing could afford per side (its result before costs, less plain holding for the same time in the market, per unit traded), as for the indicator rules.
+  - The pair positive false / true at each cell, as the paired effect of adding the own-return condition.
+frozen_for_the_sealed_year: every spec that is robust and passes M3. No other choice is made.
+sealed_year:
+  marks: book wealth above 1.0 over the scored part of 2022, and pooled shift-null p-value at most 0.10
+  read: once, for the frozen specs and for all 96 as the base rate, after the freeze list is committed
+expected: at 5m to 30m the ranking changes often, so costs are expected to dominate there, as for every other fast rule.
