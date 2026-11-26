@@ -155,6 +155,74 @@ Outputs land in `runs/strategy/<id>/<market>/<mode>/` (not tracked): one row per
 
 For another year, another market or another layer, write a new declaration with a new id: copy the file, change the scope, the rules and the windows, commit it, run the four steps. Do not edit a declaration that already has results. Adding a rule means a function in `strategy/rules.py` that returns a signed state and a warm-up flag from past bars only; the tests in `tests/test_rules.py` pick it up from the declaration.
 
+## The second pass: other years, permutations, the selector
+
+The first pass used one year. The second pass keeps its discipline (declare, run, freeze, read the sealed part once) and adds four things. Results are in `docs/STRATEGY_STATIC_V2.md`.
+
+**Data tiers.** Each year has one job, fixed before it is read.
+
+| Year | Job |
+|---|---|
+| 2020 | Seen. The first pass read all of it. |
+| 2021 | First read: the 2020 ranking, unchanged (the carry-forward test). After that read it is exploration data. |
+| 2022 | Sealed. Read once, for lists frozen on 2020 and 2021, scored from 15 January. |
+| 2023 and later | Not fetched, not read. |
+
+Bars for 2021 and 2022 are Binance's klines through `strategy/feed.py`, because the pipeline has built 2020 only. Before that path was trusted, the new evaluator on 2020 klines had to reproduce the census exactly, and it does.
+
+**Carry-forward.** The cleanest test of a frozen ranking is a year it has never seen, with nothing re-chosen. The frozen list is compared with every other strategy on the same year (the base rate) and with the controls.
+
+**Settings: plateaus, not peaks.** Every length of every declared setting is scaled by 0.5, 0.75, 1, 1.5, 2, 3 and 4. A *surface* is one declared setting on one timeframe with its seven versions. It has a *plateau* when at least five of the seven are robust (profitable in each year, positive per round trip in each year, at least 100 round trips) and the textbook setting is one of them. What goes to the sealed year is the textbook setting of a plateau surface that also passes the skill mark. The best cell is never carried: choosing it is where overfitting enters.
+
+**Layers: paired effects, with a fair base and a placebo.** A fixed improvement (a gate, a hold rule, an exit) is applied to every rule at every timeframe and compared, rule by rule, with a base. One variant is judged by its effect over all rules, not on a rule picked for it.
+
+- **A gate needs a fair base.** A gated rule sits in cash while its gate warms up (49 days for a 50-day average), and the bare rule trades those days. So a gated rule is compared with the same rule behind the same gate held open: always on, but invalid on exactly the same bars.
+- **A gate needs a placebo.** A gate that only cuts time in the market looks helpful in any falling stretch. The placebo is the same gate with its on/off path moved round by half inside each year, over the gate's valid bars: the same time in the market and the same run lengths, at the wrong times. The verdict is the gated rule against its placebo, which is the gate's timing value.
+- **A gate is also put on plain buy and hold.** A gate that times buy and hold as well as it times the rules is market timing, not a better rule.
+- **A hold rule or an exit has no placebo**, and its gain mixes better timing, fewer fees and longer trades. Its paired change is split into the change before costs and the costs saved, and it counts as helping only if the change before costs is positive too.
+
+The first version of this design compared a gated rule with the bare rule and moved the placebo's whole path, warm-up included. The other session showed from the construction that this charged gates for the early-2020 rally and flattered them in 2021. It was replaced, under a new declaration, before any layer verdict was used.
+
+**The skill mark over two years.** The shift test stays inside each year: a strategy's position path slides within the scored period only, never across a period boundary. The two yearly p-values are combined by Fisher's method and the mark is a combined p of at most 0.01, so 1% of cells pass by luck.
+
+**What a book's wealth is.** Book wealth compounds the equal-weight mean of the coins' bar returns. That amounts to rebalancing to equal weight every bar, and the rebalancing is not charged. On three 2021 books the other session measured it: charged at the declared cost it would take 1% to 5% off final wealth at 1h to 6h, and more at faster timeframes. Splitting the capital once and letting it drift gives very different numbers in a year like 2021 (one 1h book: 8.3 rebalanced, 55.6 drifting, because one coin made 500 times), so the convention must be stated with every book number.
+
+**Skill is not the same as paying the fee.** A rule can time the market and still lose to costs. For each cell the report gives the cost per side its timing could afford: its result before costs, less what plain holding made on the same bars for the same time in the market, per unit traded. A timeframe is workable at a given fee only where that figure clears the fee.
+
+**The rolling selector.** At each day t the strategies are ranked on their last 14 days, the picks are traded for the next 7 days, and the clock moves one day. Both windows are traded the way a trader would: flat at the start, sold at the end, costs on both, indicators running on the continuous history. A selection is compared with four things, and each comparison answers a different question:
+
+| It has to beat | To show that |
+|---|---|
+| All strategies, equal weight | choosing is worth more than holding everything |
+| Random picks with the same timeframes and rule families | the last fortnight adds something beyond choosing a timeframe and a family |
+| The first day's picks, held fixed | re-choosing every day adds something over choosing once |
+| The same number of picks ranked on six months | the LAST FORTNIGHT matters, and not just being a generally good strategy |
+
+Inference uses non-overlapping weeks, a sign test and a moving-block bootstrap with four-week blocks, because market conditions last for weeks.
+
+**One spec, three paths.** Every strategy in the second pass is a spec (`strategy/spec.py`). The same function reads it in the evaluator, in the bar-by-bar replay and in the live paper loop. The other session re-implemented the spec's parts blind and compared the three paths on the same bars: identical decisions, fills and wealth.
+
+```bash
+# carry-forward, settings, layers, selector: commit each declaration, then run it
+python -m strategy.surface --declaration config/static_carry_v1.yaml
+python -m strategy.surface --declaration config/static_permutations_v1.yaml --blocks grid
+python -m strategy.rolling --declaration config/static_rolling_v1.yaml
+
+python -m strategy.surface --declaration config/static_layers_v2.yaml
+
+# freeze the lists for the sealed year from discovery numbers only; commit the file and the sealed declarations
+python -m strategy.explore freeze
+
+# read the sealed year once, in one sitting
+python -m strategy.surface --declaration config/static_sealed_2022_carry.yaml --unseal y2022 --freeze config/static_sealed_2022_freeze.yaml
+python -m strategy.surface --declaration config/static_sealed_2022_perm.yaml --unseal y2022 --freeze config/static_sealed_2022_freeze.yaml
+python -m strategy.surface --declaration config/static_sealed_2022_layers.yaml --unseal y2022 --freeze config/static_sealed_2022_freeze.yaml
+python -m strategy.rolling --declaration config/static_rolling_2022.yaml
+
+# write the results document
+python -m strategy.explore report
+```
+
 ## Files
 
 | File | Role |
@@ -165,3 +233,10 @@ For another year, another market or another layer, write a new declaration with 
 | `strategy/census.py` | The runner, the windows, the look-ahead gate |
 | `strategy/rank.py` | Pass marks, freeze, sealed verdict, report |
 | `config/strategy_static_2020.yaml` | The 2020 declaration |
+| `strategy/spec.py` | The one form a strategy is written in, and its reader |
+| `strategy/surface.py` | Evaluator of specs over declared periods of a multi-year history |
+| `strategy/rolling.py` | The rolling selector |
+| `strategy/explore.py` | Freeze for the sealed year and the second results document |
+| `strategy/feed.py`, `strategy/paper.py` | Bars from the venue, the replay and the live paper loop |
+| `config/static_carry_v1.yaml`, `config/static_permutations_v1.yaml`, `config/static_layers_v2.yaml`, `config/static_rolling_v1.yaml` | The second-pass declarations |
+| `config/static_sealed_2022_*.yaml`, `config/static_rolling_2022.yaml` | The sealed year: the freeze and the four parts of its one read |

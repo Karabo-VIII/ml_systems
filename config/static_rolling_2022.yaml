@@ -1,0 +1,116 @@
+# THE SEALED YEAR, part 4 of 4 -- the rolling selector on 2022.
+#
+# The same mechanism as config/static_rolling_v1.yaml, unchanged: the same
+# 480 strategies, selections, benchmarks, costs and statistics. Only the dates
+# differ. It is read in the same sitting as the three static_sealed_2022_*
+# declarations, because once those are read every strategy's 2022 result is
+# known and a later selector run on 2022 would be a second look.
+#
+# A falling year is the mechanism's most informative test: can a short
+# lookback step aside in time, and does the six-month ranking still beat it?
+
+id: static_rolling_2022
+declared_utc: "2026-11-26"
+same_as: config/static_rolling_v1.yaml, except the three dates below
+requires_freeze: config/static_sealed_2022_freeze.yaml
+
+prior_looks:
+  - The selector's 2020-2021 result was known when this was written. On those years ranking on the last fortnight lost to ranking on six months and to a fixed first pick, and beat matched random picks only at the fast timeframes.
+  - 2022 has not been read by this tree.
+
+source: klines
+history_start: "2020-01-01"
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+universe:
+  census: config/strategy_static_2020.yaml     # the 80 declared settings, bare, at each timeframe: 480 strategies, controls included
+side: long_flat
+
+first_decision: "2022-01-15"    # the 14-day lookback starts on 1 January 2022; the 180-day control reaches into 2021
+last_decision: "2022-12-24"     # its forward week ends on the last day of 2022
+sealed_from: "2023-01-01"
+lookback_days: 14
+forward_days: 7
+long_lookback_days: 180         # the control window: the same ranking on six months (from history_start where that is shorter)
+roll: every day at 00:00 UTC
+
+accounting:
+  window: >-
+    Lookback and forward alike: the trader starts the window flat, takes the
+    first decision at the close of the window's first bar, is filled at the
+    next open, and sells whatever is held at the end of the window with the
+    exit cost. Indicators run on the continuous history and are never reset.
+  unit: >-
+    A strategy is the equal-weight book of its eligible coins. A coin is
+    eligible at t when the rule is defined at the last bar before t and on
+    at least half of the lookback bars. A strategy needs 5 eligible coins.
+  costs: config/pipeline.yaml backtest.crypto; the run repeats at half and at double costs
+eligibility:
+  min_instruments: 5
+cost_multipliers: [0.5, 1, 2]
+
+# What the trader holds at t. "top" ranks by the lookback result.
+selections:
+  - {name: top20, kind: top, k: 20}                    # PRIMARY: the 20 best of all 480
+  - {name: top5, kind: top, k: 5}
+  - {name: top50, kind: top, k: 50}
+  - {name: top5_per_tf, kind: top_per_tf, k: 5}        # 5 from each timeframe: 30 strategies, the timeframe mix held fixed
+  - {name: positive, kind: positive}                   # every strategy whose lookback result is above zero
+  - {name: kicked, kind: kicked}                       # every strategy that has kicked off (below)
+  - {name: top20_long, kind: top_long, k: 20}          # CONTROL: the 20 best on the trailing 180 days, same window accounting
+  - {name: top5, kind: top, k: 5, cadence: each}       # the 5 best inside one timeframe, for each timeframe
+  - {name: top20, kind: top, k: 20, cadence: each}
+  - {name: kicked, kind: kicked, cadence: each}
+kicked_off: >-
+  A strategy has kicked off at t when, on at least half of its eligible
+  coins, it is in a trade at t that was opened inside the lookback window and
+  is in profit after its entry cost at the last close before t.
+primary: top20 at the declared costs, against the all-strategies benchmark
+ties: >-
+  A strategy that sat in cash for the whole lookback scores exactly zero, and
+  in a falling fortnight many do. A tie for the last place is broken by a
+  seeded random draw, never by list order; the number of dates with such a
+  tie is reported.
+pick_set: >-
+  A pick is chosen from the strategies eligible at t with a lookback result.
+  The forward week is never consulted. A pick whose forward week cannot be
+  traded counts as cash, and the number of such picks is reported.
+
+benchmarks:              # same windows, same accounting
+  all: every eligible strategy, equal weight
+  buy_hold: the coins held through the forward week, with the entry and the exit cost
+  static: the selection's picks at the FIRST decision date, held as a fixed list at every later date
+  long: for every "top" selection, the same number of picks from the same timeframes, ranked on the trailing 180 days instead of 14
+  rand_tf: random strategies with the same number of picks in each timeframe as the selection
+  rand_tf_fam: random strategies with the same number of picks in each timeframe and rule family
+  random_draws: 300      # per date; computed at the declared costs
+
+statistics:
+  cohorts: >-
+    Inference uses non-overlapping weeks: every 7th decision date from the
+    first (about 97 weeks). Every date is used for the description and for
+    the tradable curve.
+  difference: mean of the selection's forward week minus each benchmark's
+  phases: the mean difference against "all" for each of the seven possible starting days, as description, so a lucky phase would show
+  sign_test: one-sided, on the weeks the selection beat the benchmark
+  bootstrap: moving blocks of 4 consecutive weeks, because market conditions last for weeks; 90% lower bound and the share of resampled means at or below zero
+  block_weeks: 4
+  bootstrap_resamples: 2000
+  matched_percentile: where the selection's forward week falls among the matched random draws, averaged over dates; 0.50 is no selection skill
+  rank_correlation: per date, across strategies, between the lookback and the forward result; overall, by timeframe and by family. A diagnostic, not a mark.
+  tradable_curve: seven overlapping sleeves of one seventh of the capital each, not netted against each other, so costs are overstated if anything
+  power: >-
+    With about 49 weeks the sign test reaches 80% power only if the selection
+    beats the benchmark in at least 68% of weeks: about half the power of the
+    two discovery years. A smaller true effect can exist and not show.
+
+reading_the_result:
+  - The selection has to beat "all" to be worth more than holding every strategy.
+  - It has to beat the matched random picks to show that choosing by the last fortnight adds something beyond choosing a timeframe and a rule family.
+  - It has to beat "static" to show that re-choosing every day adds something over choosing once.
+  - It has to beat "long" to show that the LAST FORTNIGHT matters. The carry-forward test found that a strategy good in 2020 tended to be good in 2021, so a fortnight ranking could win simply by finding the generally good strategies; the six-month ranking finds those too.
+  - Beating buy and hold in a rising year is not expected of a long-or-cash book and is reported, not required.
+expected_from_old_records: at taker fees the 5m to 30m picks are expected to lose; that is the known cost wall, not a finding.
+disclosed:
+  - The forward week starts one bar late. The trader is flat on the first bar after t and decides at its close, although the bar that closed at t was already known. At 4h that is 4 of 168 hours. It applies to every selection alike.
+  - The seven-sleeve curve is booked once a week per sleeve, so its drawdown leaves out moves inside a week.

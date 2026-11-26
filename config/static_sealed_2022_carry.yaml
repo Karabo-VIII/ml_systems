@@ -1,0 +1,43 @@
+# THE SEALED YEAR, part 1 of 3 -- the census strategies on 2022.
+#
+# 2022 is read once, in one sitting, through this file,
+# config/static_sealed_2022_perm.yaml and config/static_sealed_2022_layers.yaml,
+# and only after the freeze file
+# config/static_sealed_2022_freeze.yaml is committed. This part scores every
+# census strategy at the census timeframes, so the ranking frozen on 2020 has
+# its base rate beside it.
+#
+# It replaces the y2022 period of config/static_carry_v1.yaml, which is never
+# unsealed: that file would have scored from 1 January.
+
+id: static_sealed_2022_carry
+declared_utc: "2026-11-26"
+source: klines
+source_note: Venue klines, not pipeline gold.
+history_start: "2020-01-01"
+side: long_flat
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+cadences: [time_5m, time_30m, time_1h, time_2h, time_4h, time_6h, time_8h, time_1d]
+
+periods:
+  y2022: ["2022-01-15", "2023-01-01"]    # a trade opened late in 2021 belongs to discovery, so the first 14 days are not scored
+sealed_periods: [y2022]
+embargo_days: 0
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+null: all                                 # the shift test slides inside the scored part of 2022 only
+
+specs:
+  census: config/strategy_static_2020.yaml
+freeze: config/static_sealed_2022_freeze.yaml
+
+marks:
+  V1_profit: book wealth above 1.0 over the scored part of 2022
+  V2_skill: pooled shift-null p-value at most 0.10
+  passed: V1 and V2
+note: >-
+  2022 was a falling year for every coin here. A long-or-cash strategy can
+  end above 1.0 only by being out of the market at the right times, so V1 is
+  the hard mark this time and V2 is the easy one to misread: a strategy that
+  loses less than its shifted copies shows timing skill and still loses money.

@@ -1,0 +1,553 @@
+id: static_sealed_2022
+frozen_utc: '2026-11-26T00:02:30Z'
+from:
+  carry: config/static_carry_v1.yaml
+  settings: config/static_permutations_v1.yaml
+  layers: config/static_layers_v2.yaml
+  ranking_2020: config/static_2020_v1_crypto_freeze.yaml
+rule: Lists fixed from 2020 and 2021 numbers only, by the rules declared in the settings and layers declarations. 2022 is read once for all of them.
+counts:
+  carried_frozen_2020: 71
+  carried_validated_2020: 17
+  permutation_settings: 56
+  permutation_layers: 180
+  timing_pays_fee: 47
+  bare_cells: 2988
+  bare_cells_robust: 1504
+  bare_cells_M3: 497
+  surfaces: 468
+  surfaces_with_plateau: 210
+  control_surfaces: 12
+  control_surfaces_with_plateau: 9
+  control_surfaces_with_plateau_and_skill: 0
+helping_variants:
+- btc_trail@2h
+- flow@2h
+- flow@4h
+- hold12_6@15m
+- hold12_6@1h
+- hold12_6@30m
+- htf@15m
+- htf@1h
+- htf@2h
+- htf@30m
+- htf@4h
+- htf_btc@2h
+- htf_btc@30m
+- htf_btc@4h
+- self200@30m
+- self200@4h
+carried_frozen_2020:
+- sma_cross(20,100)|time_6h
+- linreg_slope(50)|time_30m
+- vwma_cross(20,100)|time_6h
+- vwma_cross(10,50)|time_1h
+- roc(60)|time_8h
+- linreg_slope(50)|time_1h
+- trix(15)|time_1h
+- sma_cross(10,50)|time_1h
+- roc(120)|time_4h
+- emv(14)|time_1d
+- vwma_cross(20,100)|time_30m
+- wma_cross(20,100)|time_8h
+- sma_cross(20,100)|time_30m
+- zlema_cross(21,55)|time_1h
+- ema_cross(50,200)|time_2h
+- tema_cross(21,55)|time_1h
+- fisher(9)|time_6h
+- vwma_cross(20,100)|time_8h
+- kst(10,15,20,30,10,10,10,15,9)|time_1d
+- triple_ma(20,50,200)|time_30m
+- dema_cross(21,55)|time_1h
+- tsi(25,13)|time_1h
+- ema_cross(21,55)|time_30m
+- ema_cross(12,26)|time_1h
+- macd(12,26,9)|time_2h
+- trix(15)|time_30m
+- wma_cross(20,100)|time_30m
+- kst(10,15,20,30,10,10,10,15,9)|time_1h
+- macd(12,26,9)|time_1d
+- hma_cross(21,55)|time_1h
+- dema_cross(21,55)|time_8h
+- zlema_cross(21,55)|time_1d
+- aroon(25)|time_1h
+- range_expansion(20,1.5)|time_8h
+- sma_cross(10,50)|time_30m
+- elder_ray(13)|time_8h
+- roc(20)|time_2h
+- dema_cross(21,55)|time_30m
+- boll_ride(20,2)|time_8h
+- elder_ray(13)|time_6h
+- triple_ma(10,20,50)|time_1h
+- boll_ride(20,2)|time_2h
+- atr_channel(55,3)|time_1h
+- range_expansion(20,1.5)|time_4h
+- atr_channel(20,2)|time_1d
+- cvd_trend(50)|time_4h
+- range_expansion(20,1.5)|time_6h
+- keltner(20,2)|time_4h
+- atr_channel(20,2)|time_2h
+- cci_trend(20,100)|time_1d
+- adx_trend(14,25)|time_8h
+- cci_trend(20,100)|time_8h
+- pvt_trend(20)|time_1h
+- range_expansion(20,1.5)|time_1d
+- cvd_trend(50)|time_8h
+- squeeze_break(20,2,120,10)|time_6h
+- cvd_trend(50)|time_1h
+- cvd_trend(50)|time_2h
+- range_expansion(20,1.5)|time_2h
+- near_high(111,0.02)|time_8h
+- cvd_trend(50)|time_6h
+- taker_ratio(14)|time_6h
+- taker_ratio(14)|time_8h
+- vortex(14)|time_1h
+- near_high(55,0.02)|time_8h
+- taker_ratio(14)|time_4h
+- near_high(111,0.02)|time_6h
+- emv(14)|time_1h
+- boll_fade(20,2)|time_30m
+- stoch_fade(14,3,20,80)|time_30m
+- rsi2_pullback(200,2,10,5)|time_1h
+carried_validated_2020:
+- linreg_slope(50)|time_30m
+- roc(60)|time_8h
+- trix(15)|time_1h
+- sma_cross(10,50)|time_1h
+- roc(120)|time_4h
+- vwma_cross(20,100)|time_8h
+- triple_ma(20,50,200)|time_30m
+- kst(10,15,20,30,10,10,10,15,9)|time_1h
+- hma_cross(21,55)|time_1h
+- dema_cross(21,55)|time_30m
+- elder_ray(13)|time_6h
+- squeeze_break(20,2,120,10)|time_6h
+- cvd_trend(50)|time_2h
+- taker_ratio(14)|time_6h
+- taker_ratio(14)|time_8h
+- taker_ratio(14)|time_4h
+- rsi2_pullback(200,2,10,5)|time_1h
+books_2020:
+  top5:
+  - sma_cross(20,100)|time_6h
+  - linreg_slope(50)|time_30m
+  - tema_cross(21,55)|time_1h
+  - kst(10,15,20,30,10,10,10,15,9)|time_1d
+  - kst(10,15,20,30,10,10,10,15,9)|time_1h
+  all_passers:
+  - sma_cross(20,100)|time_6h
+  - linreg_slope(50)|time_30m
+  - vwma_cross(20,100)|time_6h
+  - vwma_cross(10,50)|time_1h
+  - roc(60)|time_8h
+  - linreg_slope(50)|time_1h
+  - trix(15)|time_1h
+  - sma_cross(10,50)|time_1h
+  - roc(120)|time_4h
+  - emv(14)|time_1d
+  - vwma_cross(20,100)|time_30m
+  - wma_cross(20,100)|time_8h
+  - sma_cross(20,100)|time_30m
+  - zlema_cross(21,55)|time_1h
+  - ema_cross(50,200)|time_2h
+  - tema_cross(21,55)|time_1h
+  - fisher(9)|time_6h
+  - vwma_cross(20,100)|time_8h
+  - kst(10,15,20,30,10,10,10,15,9)|time_1d
+  - triple_ma(20,50,200)|time_30m
+  - dema_cross(21,55)|time_1h
+  - tsi(25,13)|time_1h
+  - ema_cross(21,55)|time_30m
+  - ema_cross(12,26)|time_1h
+  - macd(12,26,9)|time_2h
+  - trix(15)|time_30m
+  - wma_cross(20,100)|time_30m
+  - kst(10,15,20,30,10,10,10,15,9)|time_1h
+  - macd(12,26,9)|time_1d
+  - hma_cross(21,55)|time_1h
+  - dema_cross(21,55)|time_8h
+  - zlema_cross(21,55)|time_1d
+  - aroon(25)|time_1h
+  - range_expansion(20,1.5)|time_8h
+  - sma_cross(10,50)|time_30m
+  - elder_ray(13)|time_8h
+  - roc(20)|time_2h
+  - dema_cross(21,55)|time_30m
+  - boll_ride(20,2)|time_8h
+  - elder_ray(13)|time_6h
+  - triple_ma(10,20,50)|time_1h
+  - boll_ride(20,2)|time_2h
+  - atr_channel(55,3)|time_1h
+  - range_expansion(20,1.5)|time_4h
+  - atr_channel(20,2)|time_1d
+  - cvd_trend(50)|time_4h
+  - range_expansion(20,1.5)|time_6h
+  - keltner(20,2)|time_4h
+  - atr_channel(20,2)|time_2h
+  - cci_trend(20,100)|time_1d
+  - adx_trend(14,25)|time_8h
+  - cci_trend(20,100)|time_8h
+  - pvt_trend(20)|time_1h
+  - range_expansion(20,1.5)|time_1d
+  - cvd_trend(50)|time_8h
+  - squeeze_break(20,2,120,10)|time_6h
+  - cvd_trend(50)|time_1h
+  - cvd_trend(50)|time_2h
+  - range_expansion(20,1.5)|time_2h
+  - near_high(111,0.02)|time_8h
+  - cvd_trend(50)|time_6h
+  - taker_ratio(14)|time_6h
+  - taker_ratio(14)|time_8h
+  - vortex(14)|time_1h
+  - near_high(55,0.02)|time_8h
+  - taker_ratio(14)|time_4h
+  - near_high(111,0.02)|time_6h
+  - emv(14)|time_1h
+  - boll_fade(20,2)|time_30m
+  - stoch_fade(14,3,20,80)|time_30m
+  - rsi2_pullback(200,2,10,5)|time_1h
+  slow_passers_2h_and_up:
+  - sma_cross(20,100)|time_6h
+  - vwma_cross(20,100)|time_6h
+  - roc(60)|time_8h
+  - roc(120)|time_4h
+  - emv(14)|time_1d
+  - wma_cross(20,100)|time_8h
+  - ema_cross(50,200)|time_2h
+  - fisher(9)|time_6h
+  - vwma_cross(20,100)|time_8h
+  - kst(10,15,20,30,10,10,10,15,9)|time_1d
+  - macd(12,26,9)|time_2h
+  - macd(12,26,9)|time_1d
+  - dema_cross(21,55)|time_8h
+  - zlema_cross(21,55)|time_1d
+  - range_expansion(20,1.5)|time_8h
+  - elder_ray(13)|time_8h
+  - roc(20)|time_2h
+  - boll_ride(20,2)|time_8h
+  - elder_ray(13)|time_6h
+  - boll_ride(20,2)|time_2h
+  - range_expansion(20,1.5)|time_4h
+  - atr_channel(20,2)|time_1d
+  - cvd_trend(50)|time_4h
+  - range_expansion(20,1.5)|time_6h
+  - keltner(20,2)|time_4h
+  - atr_channel(20,2)|time_2h
+  - cci_trend(20,100)|time_1d
+  - adx_trend(14,25)|time_8h
+  - cci_trend(20,100)|time_8h
+  - range_expansion(20,1.5)|time_1d
+  - cvd_trend(50)|time_8h
+  - squeeze_break(20,2,120,10)|time_6h
+  - cvd_trend(50)|time_2h
+  - range_expansion(20,1.5)|time_2h
+  - near_high(111,0.02)|time_8h
+  - cvd_trend(50)|time_6h
+  - taker_ratio(14)|time_6h
+  - taker_ratio(14)|time_8h
+  - near_high(55,0.02)|time_8h
+  - taker_ratio(14)|time_4h
+  - near_high(111,0.02)|time_6h
+  best_per_family:
+  - sma_cross(20,100)|time_6h
+  - emv(14)|time_1d
+  - fisher(9)|time_6h
+  - range_expansion(20,1.5)|time_8h
+  - boll_fade(20,2)|time_30m
+  best_per_timeframe:
+  - sma_cross(20,100)|time_6h
+  - linreg_slope(50)|time_30m
+  - vwma_cross(10,50)|time_1h
+  - roc(60)|time_8h
+  - roc(120)|time_4h
+  - emv(14)|time_1d
+  - ema_cross(50,200)|time_2h
+books_2020_rule: 'The books fixed at the 2020 freeze, each scored as ONE book on 2022: the equal-weight mean of its members'' daily results, compounded.'
+permutation_settings:
+- ema_cross(50,200)|time_15m
+- golden_slope(50,200,20)|time_15m
+- sma_cross(20,100)|time_15m
+- sma_cross(50,200)|time_15m
+- vwma_cross(20,100)|time_15m
+- cvd_trend(50)|time_1h
+- ema_cross(21,55)|time_1h
+- hma_cross(21,55)|time_1h
+- keltner(20,2)|time_1h
+- kst(10,15,20,30,10,10,10,15,9)|time_1h
+- mfi_trend(14,60,40)|time_1h
+- range_expansion(20,1.5)|time_1h
+- rsi2_pullback(200,2,10,5)|time_1h
+- sma_cross(10,50)|time_1h
+- tema_cross(21,55)|time_1h
+- triple_ma(10,20,50)|time_1h
+- vwma_cross(10,50)|time_1h
+- zlema_cross(21,55)|time_1h
+- atr_channel(20,2)|time_2h
+- atr_channel(55,3)|time_2h
+- awesome_osc(5,34)|time_2h
+- boll_ride(20,2)|time_2h
+- cvd_trend(50)|time_2h
+- ema_cross(12,26)|time_2h
+- golden_slope(50,200,20)|time_2h
+- ibs_revert(0.2,0.8)|time_2h
+- keltner(20,2)|time_2h
+- linreg_chan(50,2)|time_2h
+- near_high(111,0.02)|time_2h
+- range_expansion(20,1.5)|time_2h
+- rsi2_pullback(200,2,10,5)|time_2h
+- taker_ratio(14)|time_2h
+- tsi(25,13)|time_2h
+- tsmom_va(60,0.5)|time_2h
+- dema_cross(21,55)|time_30m
+- golden_slope(50,200,20)|time_30m
+- linreg_slope(50)|time_30m
+- sma_cross(10,50)|time_30m
+- triple_ma(20,50,200)|time_30m
+- trix(15)|time_30m
+- vwma_cross(10,50)|time_30m
+- adx_trend(14,25)|time_4h
+- atr_channel(20,2)|time_4h
+- boll_ride(20,2)|time_4h
+- cci_trend(20,100)|time_4h
+- cvd_trend(50)|time_4h
+- elder_ray(13)|time_4h
+- keltner(20,2)|time_4h
+- near_high(111,0.02)|time_4h
+- near_high(55,0.02)|time_4h
+- range_expansion(20,1.5)|time_4h
+- rsi_trend(14,55,45)|time_4h
+- taker_ratio(14)|time_4h
+- triple_ma(20,50,200)|time_4h
+- golden_slope(50,200,20)|time_5m
+- sma_cross(50,200)|time_5m
+permutation_layers:
+- sma_cross(10,50)|time_30m|gate[price_sma(50)@2h]
+- sma_cross(10,50)|time_30m|gate[price_sma(200)]
+- sma_cross(10,50)|time_30m|min_hold(12)|cooldown(6)
+- sma_cross(10,50)|time_30m|gate[price_sma(50)@2h]|gate[BTCUSDT:price_sma(50)@1d]
+- sma_cross(10,50)|time_1h|gate[price_sma(50)@4h]
+- sma_cross(10,50)|time_1h|min_hold(12)|cooldown(6)
+- sma_cross(20,100)|time_15m|gate[price_sma(50)@1h]
+- sma_cross(20,100)|time_15m|min_hold(12)|cooldown(6)
+- sma_cross(50,200)|time_15m|gate[price_sma(50)@1h]
+- sma_cross(50,200)|time_15m|min_hold(12)|cooldown(6)
+- ema_cross(12,26)|time_2h|gate[price_sma(50)@1d]
+- ema_cross(12,26)|time_2h|gate[taker_ratio(14)]
+- ema_cross(12,26)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- ema_cross(12,26)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- ema_cross(21,55)|time_1h|gate[price_sma(50)@4h]
+- ema_cross(21,55)|time_1h|min_hold(12)|cooldown(6)
+- ema_cross(50,200)|time_15m|gate[price_sma(50)@1h]
+- ema_cross(50,200)|time_15m|min_hold(12)|cooldown(6)
+- hma_cross(21,55)|time_1h|gate[price_sma(50)@4h]
+- hma_cross(21,55)|time_1h|min_hold(12)|cooldown(6)
+- dema_cross(21,55)|time_30m|gate[price_sma(50)@2h]
+- dema_cross(21,55)|time_30m|gate[price_sma(200)]
+- dema_cross(21,55)|time_30m|min_hold(12)|cooldown(6)
+- dema_cross(21,55)|time_30m|gate[price_sma(50)@2h]|gate[BTCUSDT:price_sma(50)@1d]
+- tema_cross(21,55)|time_1h|gate[price_sma(50)@4h]
+- tema_cross(21,55)|time_1h|min_hold(12)|cooldown(6)
+- zlema_cross(21,55)|time_1h|gate[price_sma(50)@4h]
+- zlema_cross(21,55)|time_1h|min_hold(12)|cooldown(6)
+- vwma_cross(10,50)|time_30m|gate[price_sma(50)@2h]
+- vwma_cross(10,50)|time_30m|gate[price_sma(200)]
+- vwma_cross(10,50)|time_30m|min_hold(12)|cooldown(6)
+- vwma_cross(10,50)|time_30m|gate[price_sma(50)@2h]|gate[BTCUSDT:price_sma(50)@1d]
+- vwma_cross(10,50)|time_1h|gate[price_sma(50)@4h]
+- vwma_cross(10,50)|time_1h|min_hold(12)|cooldown(6)
+- vwma_cross(20,100)|time_15m|gate[price_sma(50)@1h]
+- vwma_cross(20,100)|time_15m|min_hold(12)|cooldown(6)
+- triple_ma(10,20,50)|time_1h|gate[price_sma(50)@4h]
+- triple_ma(10,20,50)|time_1h|min_hold(12)|cooldown(6)
+- triple_ma(20,50,200)|time_30m|gate[price_sma(50)@2h]
+- triple_ma(20,50,200)|time_30m|gate[price_sma(200)]
+- triple_ma(20,50,200)|time_30m|min_hold(12)|cooldown(6)
+- triple_ma(20,50,200)|time_30m|gate[price_sma(50)@2h]|gate[BTCUSDT:price_sma(50)@1d]
+- triple_ma(20,50,200)|time_4h|gate[price_sma(50)@1d]
+- triple_ma(20,50,200)|time_4h|gate[price_sma(200)]
+- triple_ma(20,50,200)|time_4h|gate[taker_ratio(14)]
+- triple_ma(20,50,200)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- golden_slope(50,200,20)|time_15m|gate[price_sma(50)@1h]
+- golden_slope(50,200,20)|time_15m|min_hold(12)|cooldown(6)
+- golden_slope(50,200,20)|time_30m|gate[price_sma(50)@2h]
+- golden_slope(50,200,20)|time_30m|gate[price_sma(200)]
+- golden_slope(50,200,20)|time_30m|min_hold(12)|cooldown(6)
+- golden_slope(50,200,20)|time_30m|gate[price_sma(50)@2h]|gate[BTCUSDT:price_sma(50)@1d]
+- golden_slope(50,200,20)|time_2h|gate[price_sma(50)@1d]
+- golden_slope(50,200,20)|time_2h|gate[taker_ratio(14)]
+- golden_slope(50,200,20)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- golden_slope(50,200,20)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- trix(15)|time_30m|gate[price_sma(50)@2h]
+- trix(15)|time_30m|gate[price_sma(200)]
+- trix(15)|time_30m|min_hold(12)|cooldown(6)
+- trix(15)|time_30m|gate[price_sma(50)@2h]|gate[BTCUSDT:price_sma(50)@1d]
+- tsmom_va(60,0.5)|time_2h|gate[price_sma(50)@1d]
+- tsmom_va(60,0.5)|time_2h|gate[taker_ratio(14)]
+- tsmom_va(60,0.5)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- tsmom_va(60,0.5)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- linreg_slope(50)|time_30m|gate[price_sma(50)@2h]
+- linreg_slope(50)|time_30m|gate[price_sma(200)]
+- linreg_slope(50)|time_30m|min_hold(12)|cooldown(6)
+- linreg_slope(50)|time_30m|gate[price_sma(50)@2h]|gate[BTCUSDT:price_sma(50)@1d]
+- adx_trend(14,25)|time_4h|gate[price_sma(50)@1d]
+- adx_trend(14,25)|time_4h|gate[price_sma(200)]
+- adx_trend(14,25)|time_4h|gate[taker_ratio(14)]
+- adx_trend(14,25)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- kst(10,15,20,30,10,10,10,15,9)|time_1h|gate[price_sma(50)@4h]
+- kst(10,15,20,30,10,10,10,15,9)|time_1h|min_hold(12)|cooldown(6)
+- rsi_trend(14,55,45)|time_4h|gate[price_sma(50)@1d]
+- rsi_trend(14,55,45)|time_4h|gate[price_sma(200)]
+- rsi_trend(14,55,45)|time_4h|gate[taker_ratio(14)]
+- rsi_trend(14,55,45)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- cci_trend(20,100)|time_4h|gate[price_sma(50)@1d]
+- cci_trend(20,100)|time_4h|gate[price_sma(200)]
+- cci_trend(20,100)|time_4h|gate[taker_ratio(14)]
+- cci_trend(20,100)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- tsi(25,13)|time_2h|gate[price_sma(50)@1d]
+- tsi(25,13)|time_2h|gate[taker_ratio(14)]
+- tsi(25,13)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- tsi(25,13)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- awesome_osc(5,34)|time_2h|gate[price_sma(50)@1d]
+- awesome_osc(5,34)|time_2h|gate[taker_ratio(14)]
+- awesome_osc(5,34)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- awesome_osc(5,34)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- elder_ray(13)|time_4h|gate[price_sma(50)@1d]
+- elder_ray(13)|time_4h|gate[price_sma(200)]
+- elder_ray(13)|time_4h|gate[taker_ratio(14)]
+- elder_ray(13)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- near_high(55,0.02)|time_4h|gate[price_sma(50)@1d]
+- near_high(55,0.02)|time_4h|gate[price_sma(200)]
+- near_high(55,0.02)|time_4h|gate[taker_ratio(14)]
+- near_high(55,0.02)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- near_high(111,0.02)|time_2h|gate[price_sma(50)@1d]
+- near_high(111,0.02)|time_2h|gate[taker_ratio(14)]
+- near_high(111,0.02)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- near_high(111,0.02)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- near_high(111,0.02)|time_4h|gate[price_sma(50)@1d]
+- near_high(111,0.02)|time_4h|gate[price_sma(200)]
+- near_high(111,0.02)|time_4h|gate[taker_ratio(14)]
+- near_high(111,0.02)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- atr_channel(20,2)|time_2h|gate[price_sma(50)@1d]
+- atr_channel(20,2)|time_2h|gate[taker_ratio(14)]
+- atr_channel(20,2)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- atr_channel(20,2)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- atr_channel(20,2)|time_4h|gate[price_sma(50)@1d]
+- atr_channel(20,2)|time_4h|gate[price_sma(200)]
+- atr_channel(20,2)|time_4h|gate[taker_ratio(14)]
+- atr_channel(20,2)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- atr_channel(55,3)|time_2h|gate[price_sma(50)@1d]
+- atr_channel(55,3)|time_2h|gate[taker_ratio(14)]
+- atr_channel(55,3)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- atr_channel(55,3)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- keltner(20,2)|time_1h|gate[price_sma(50)@4h]
+- keltner(20,2)|time_1h|min_hold(12)|cooldown(6)
+- keltner(20,2)|time_2h|gate[price_sma(50)@1d]
+- keltner(20,2)|time_2h|gate[taker_ratio(14)]
+- keltner(20,2)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- keltner(20,2)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- keltner(20,2)|time_4h|gate[price_sma(50)@1d]
+- keltner(20,2)|time_4h|gate[price_sma(200)]
+- keltner(20,2)|time_4h|gate[taker_ratio(14)]
+- keltner(20,2)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- boll_ride(20,2)|time_2h|gate[price_sma(50)@1d]
+- boll_ride(20,2)|time_2h|gate[taker_ratio(14)]
+- boll_ride(20,2)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- boll_ride(20,2)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- boll_ride(20,2)|time_4h|gate[price_sma(50)@1d]
+- boll_ride(20,2)|time_4h|gate[price_sma(200)]
+- boll_ride(20,2)|time_4h|gate[taker_ratio(14)]
+- boll_ride(20,2)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- linreg_chan(50,2)|time_2h|gate[price_sma(50)@1d]
+- linreg_chan(50,2)|time_2h|gate[taker_ratio(14)]
+- linreg_chan(50,2)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- linreg_chan(50,2)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- range_expansion(20,1.5)|time_1h|gate[price_sma(50)@4h]
+- range_expansion(20,1.5)|time_1h|min_hold(12)|cooldown(6)
+- range_expansion(20,1.5)|time_2h|gate[price_sma(50)@1d]
+- range_expansion(20,1.5)|time_2h|gate[taker_ratio(14)]
+- range_expansion(20,1.5)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- range_expansion(20,1.5)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- range_expansion(20,1.5)|time_4h|gate[price_sma(50)@1d]
+- range_expansion(20,1.5)|time_4h|gate[price_sma(200)]
+- range_expansion(20,1.5)|time_4h|gate[taker_ratio(14)]
+- range_expansion(20,1.5)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- rsi2_pullback(200,2,10,5)|time_1h|gate[price_sma(50)@4h]
+- rsi2_pullback(200,2,10,5)|time_1h|min_hold(12)|cooldown(6)
+- rsi2_pullback(200,2,10,5)|time_2h|gate[price_sma(50)@1d]
+- rsi2_pullback(200,2,10,5)|time_2h|gate[taker_ratio(14)]
+- rsi2_pullback(200,2,10,5)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- rsi2_pullback(200,2,10,5)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- ibs_revert(0.2,0.8)|time_2h|gate[price_sma(50)@1d]
+- ibs_revert(0.2,0.8)|time_2h|gate[taker_ratio(14)]
+- ibs_revert(0.2,0.8)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- ibs_revert(0.2,0.8)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- mfi_trend(14,60,40)|time_1h|gate[price_sma(50)@4h]
+- mfi_trend(14,60,40)|time_1h|min_hold(12)|cooldown(6)
+- cvd_trend(50)|time_1h|gate[price_sma(50)@4h]
+- cvd_trend(50)|time_1h|min_hold(12)|cooldown(6)
+- cvd_trend(50)|time_2h|gate[price_sma(50)@1d]
+- cvd_trend(50)|time_2h|gate[taker_ratio(14)]
+- cvd_trend(50)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- cvd_trend(50)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- cvd_trend(50)|time_4h|gate[price_sma(50)@1d]
+- cvd_trend(50)|time_4h|gate[price_sma(200)]
+- cvd_trend(50)|time_4h|gate[taker_ratio(14)]
+- cvd_trend(50)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- taker_ratio(14)|time_2h|gate[price_sma(50)@1d]
+- taker_ratio(14)|time_2h|gate[taker_ratio(14)]
+- taker_ratio(14)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+- taker_ratio(14)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]
+- taker_ratio(14)|time_4h|gate[price_sma(50)@1d]
+- taker_ratio(14)|time_4h|gate[price_sma(200)]
+- taker_ratio(14)|time_4h|gate[taker_ratio(14)]
+- taker_ratio(14)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]
+timing_pays_fee:
+- ema_cross(50,200)|time_15m
+- golden_slope(50,200,20)|time_15m
+- sma_cross(20,100)|time_15m
+- sma_cross(50,200)|time_15m
+- cvd_trend(50)|time_1h
+- ema_cross(21,55)|time_1h
+- hma_cross(21,55)|time_1h
+- keltner(20,2)|time_1h
+- kst(10,15,20,30,10,10,10,15,9)|time_1h
+- range_expansion(20,1.5)|time_1h
+- rsi2_pullback(200,2,10,5)|time_1h
+- sma_cross(10,50)|time_1h
+- tema_cross(21,55)|time_1h
+- triple_ma(10,20,50)|time_1h
+- vwma_cross(10,50)|time_1h
+- zlema_cross(21,55)|time_1h
+- atr_channel(20,2)|time_2h
+- atr_channel(55,3)|time_2h
+- awesome_osc(5,34)|time_2h
+- boll_ride(20,2)|time_2h
+- cvd_trend(50)|time_2h
+- ema_cross(12,26)|time_2h
+- golden_slope(50,200,20)|time_2h
+- keltner(20,2)|time_2h
+- linreg_chan(50,2)|time_2h
+- range_expansion(20,1.5)|time_2h
+- rsi2_pullback(200,2,10,5)|time_2h
+- tsi(25,13)|time_2h
+- tsmom_va(60,0.5)|time_2h
+- dema_cross(21,55)|time_30m
+- golden_slope(50,200,20)|time_30m
+- linreg_slope(50)|time_30m
+- sma_cross(10,50)|time_30m
+- triple_ma(20,50,200)|time_30m
+- trix(15)|time_30m
+- adx_trend(14,25)|time_4h
+- atr_channel(20,2)|time_4h
+- boll_ride(20,2)|time_4h
+- cci_trend(20,100)|time_4h
+- elder_ray(13)|time_4h
+- keltner(20,2)|time_4h
+- near_high(111,0.02)|time_4h
+- near_high(55,0.02)|time_4h
+- range_expansion(20,1.5)|time_4h
+- rsi_trend(14,55,45)|time_4h
+- taker_ratio(14)|time_4h
+- triple_ma(20,50,200)|time_4h
+timing_pays_fee_rule: 'Textbook cells with the two-year skill mark whose timing could afford 10 basis points a side in the worse of 2020 and 2021. Marks on 2022: timing skill (p at most 0.10) and timing
+  that affords 10 basis points.'
