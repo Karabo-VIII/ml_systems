@@ -2,7 +2,7 @@
 
 One engine walks a book of strategies forward one bar at a time. It runs two ways: over a past period (a replay) and on live Binance bars (paper trading). Both call the same code, so a strategy that was replayed is the strategy that is paper traded. The engine never sends an order.
 
-Code: `strategy/paper.py` (the engine) and `strategy/feed.py` (the bars). Tests: `tests/test_paper.py`.
+Code: `strategy/paper.py` (the engine), `strategy/feed.py` (the bars) and `strategy/orders.py` (the order plan). Tests: `tests/test_paper.py`, `tests/test_orders.py`.
 
 ## How a trade happens
 
@@ -24,6 +24,24 @@ A book is a yaml file: the instruments, the side, and the strategies. Each strat
 - **`gates`**: other rules that must also be on. A gate can read the same bars, a higher timeframe, or another coin (for example BTC above its 50-day average). It uses the last gate bar that closed at or before the decision.
 - **`hold`**: a minimum number of bars in a trade, and a wait after an exit.
 - **`exits`**: `time_stop`, `trail_pct`, `trail_atr`, `stop_loss`, `take_profit`. An exit ends a trade early; the strategy then stays out until its condition has gone off and come back on. Exits are judged on closes and filled at the next open.
+
+Three rules are built into the spec reader because they read more than one rule or more than one coin:
+
+- **`rule: xs_rank`** holds the coins of a `universe` that rose most over the last `n` bars (the top `k`).
+- **`rule: vote`** is a consensus. It takes `members` (a list of rules with their settings, read on the spec's own bars) and `params: {enter, exit}`. It turns on when the share of members that are long reaches `enter`, turns off when the share falls below `exit`, and otherwise stays as it was.
+- **A `breadth` gate** takes a `universe` and `params: {n, share}`. It is on when at least `share` of the coins are above their own `n`-bar average.
+
+```yaml
+  - rule: vote
+    params: {enter: 0.7, exit: 0.3}
+    cadence: time_4h
+    members:
+      - {rule: keltner, params: {n: 20, k: 2.0}}
+      - {rule: donchian, params: {entry: 20, exit: 10}}
+      - {rule: atr_channel, params: {n: 20, k: 2.0}}
+    gates:
+      - {rule: breadth, params: {n: 200, share: 0.5}, universe: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, ADAUSDT, LTCUSDT]}
+```
 
 The census-style evaluator (`strategy/surface.py`), the replay and the live loop all read a spec through the same function, `spec.evaluate`.
 
@@ -100,16 +118,37 @@ Two conventions make them the same rows:
 - **A book is tied to its file.** The live state records the hash of the book file and refuses to continue under a changed one.
 - **Sleeves are accounted one by one.** Two sleeves on the same coin that trade against each other at the same open each pay their cost. A real account would net them and pay less.
 
-## What real orders would need
+## From the paper book to orders
 
-The engine stops at the paper ledger. Sending orders needs the following, none of which exists yet:
+The paper engine stops at the paper ledger. `strategy/orders.py` is the next step: it turns a live paper book into the exact orders an account would send, and still sends none.
+
+```bash
+# The net position per coin and the orders that would go out now, for 1,000 USDT on this book.
+python -m strategy.orders plan --book config/paper_book_live_demo.yaml --capital 1000
+
+# The same, filled into a simulated account kept in a file, so the next plan sees the holdings.
+python -m strategy.orders plan --book config/paper_book_live_demo.yaml --capital 1000 --executor dry
+
+# The venue's lot-size and minimum-order rules for some coins.
+python -m strategy.orders filters --symbols BTCUSDT ETHUSDT
+```
+
+What the plan does:
+
+- **One net position per coin.** Each sleeve is allotted an equal share of the capital and its share follows its paper wealth. A coin's target is the sum over its sleeves that want to be long. Two sleeves that trade against each other on the same coin produce no order.
+- **The venue's rules.** Quantities are rounded down to the coin's lot step. A change smaller than the venue's minimum order is not sent; it is listed as a residual.
+- **Order of work.** Sells first, then buys. It never sells more than is held and never spends more cash than is free; if cash is short the buys are scaled down and the plan says so.
+- **Guards.** It refuses when the capital is above the book's limit, when the book's last tick is stale, and when a planned order is already in the journal (so a restart cannot send it twice). A kill-switch file turns the plan into "sell everything this book holds".
+- **Reconciliation.** It compares what the journal says the book holds with the account and reports any difference.
+
+What is still missing before real money, all of it the owner's to decide:
 
 1. A Binance key with spot trading and no withdrawal right, kept outside the repository.
-2. An order adapter: market orders at the bar open, the venue's lot-size and minimum-notional rules, partial fills, and fees paid in the traded coin.
-3. One net position per coin across the sleeves, and a comparison of the ledger with the account on every tick.
-4. Guards: a capital limit per book, a stop that sells everything, no order on stale bars, and no duplicate order after a restart.
-5. A process that stays up, since the loop has to see every bar close.
-6. A run on Binance's spot test network before any money.
+2. A run on Binance's spot test network. A client for it exists (`SpotTestnet` in `strategy/orders.py`, fixed to the test network's address) but no command uses it and it has never spoken to the network.
+3. Handling of partial fills and of an order whose answer is lost.
+4. A process that stays up, since the loop has to see every bar close.
+
+No code path in this tree can send an order to the production venue.
 
 ## What has been checked
 

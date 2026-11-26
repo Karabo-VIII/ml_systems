@@ -323,19 +323,21 @@ def _three(r: dict, col: str, fmt=num) -> str:
 
 
 def gates_table(eff: pl.DataFrame, verdict: bool = True) -> str:
+    with_hold = any(np.isfinite(r["hold_timing" + k]) for r in eff.iter_rows(named=True) for k in ("20", "21", "22"))
     rows = []
     for r in eff.iter_rows(named=True):
         row = [r["variant"], tf(r["cadence"]), str(r["pairs"])]
         for k in ("20", "21", "22"):
             row += [_signed(r["timing" + k]), pc(r["beats" + k])]
-        row += [_three(r, "w_b"), _three(r, "w_v"), _three(r, "w_p"), _three(r, "hold_timing", _signed)]
+        row += [_three(r, "w_b"), _three(r, "w_v"), _three(r, "w_p")]
+        if with_hold:
+            row.append(_three(r, "hold_timing", _signed))
         if verdict:
             row.append("**helps**" if r["helps"] else "no")
         rows.append(row)
     head = ["Gate", "Timeframe", "Rules paired", "Timing value 2020", "Beat placebo 2020", "Timing value 2021", "Beat placebo 2021",
-            "Timing value 2022", "Beat placebo 2022", "Median wealth, rule alone (20 / 21 / 22)", "Behind the gate", "Behind the placebo",
-            "Timing value on buy and hold"]
-    return table(head + (["Verdict"] if verdict else []), rows)
+            "Timing value 2022", "Beat placebo 2022", "Median wealth, rule alone (20 / 21 / 22)", "Behind the gate", "Behind the placebo"]
+    return table(head + (["Timing value on buy and hold"] if with_hold else []) + (["Verdict"] if verdict else []), rows)
 
 
 # --------------------------------------------------------------------------
@@ -601,7 +603,11 @@ def slow_section() -> str:
     L += [table(["Switch", "2020", "2021", "2022 (from 15 January)"], rows), "",
           f"A coin against its own 200-day average flips more often; over the ten coins that is {len(per)} separate switches.\n",
           "Median over the rules of each timeframe. *Timing value* is reported as for every gate but carries no verdict here: where "
-          "a switch is off all year its placebo is off all year too.\n",
+          "a switch is off all year its placebo is off all year too. By the rule used for the other gates (timing value above zero and "
+          "at least 60% of rules beating their placebo, in each year) the coin's own 200-day switch would pass at "
+          + (", ".join(tf(r["cadence"]) for r in eff.iter_rows(named=True)
+                       if r["variant"] == "self200d" and all(r["timing" + k] > 0 and r["beats" + k] >= 0.6 for k in ("20", "21", "22"))) or "no timeframe")
+          + " and the other two nowhere. The declaration gave no verdict in advance, so that is reported and not claimed.\n",
           gates_table(eff, verdict=False), ""]
     return "\n".join(L)
 
@@ -789,6 +795,17 @@ def freeze() -> int:
 # other coins
 # --------------------------------------------------------------------------
 
+def split_once(cells: pl.DataFrame) -> pl.DataFrame:
+    """Per spec and period, the book with capital split equally ONCE over the
+    eligible coins: each coin's sleeve compounds on its own and the book is
+    their mean. The surface runner's book instead compounds the mean bar
+    return, which re-buys a falling coin back to equal weight every bar; on a
+    coin that goes to zero that multiplies the loss. Returns ``so_wealth`` and
+    ``so_bh`` (holding, split once)."""
+    return cells.filter(pl.col("eligible")).group_by(["spec", "period"]).agg(
+        pl.col("wealth").mean().alias("so_wealth"), pl.col("bh_wealth").mean().alias("so_bh"))
+
+
 WIDER = "config/static_wider_v1.yaml"
 WIDER_NAMES = {"settings": "Frozen settings (before 2022)", "layers": "Frozen layered strategies (before 2022)",
                "three_year_bare": "Three-year passers, bare rules", "three_year_consensus": "Three-year passers, consensus"}
@@ -813,6 +830,7 @@ def wider_section() -> str:
     hold = strat.filter(pl.col("spec").str.starts_with("hold()|")).group_by("period").agg(pl.col("bh_book_wealth").median())
     hw = {r["period"]: r["bh_book_wealth"] for r in hold.iter_rows(named=True)}
     L += ["Holding the coins, equal weight: " + ", ".join(f"{SHORT[y]} {num(hw.get(y))}" for y in YEARS) + ".\n"]
+    so = split_once(cells)
     rows = []
     for name, g in groups:
         if not g.height:
@@ -823,10 +841,47 @@ def wider_section() -> str:
                     pc(float((g["p_pooled_" + y] <= 0.10).mean())), pc(float((g["excess_" + y] > 0).mean()))]
         row.append(f"{int(g['passes'].sum())} ({pc(float(g['passes'].mean()))})")
         rows.append(row)
+    so_rows = []
+    for name, g in groups:
+        if g.height:
+            j = so.filter(pl.col("spec").is_in(g["spec"].to_list()))
+            so_rows.append([name] + [num(float(j.filter(pl.col("period") == y)["so_wealth"].median())) for y in YEARS])
+    hs = so.filter(pl.col("spec") == "hold()|time_4h")
+    so_rows.append(["Holding the coins"] + [num(float(hs.filter(pl.col("period") == y)["so_bh"].median())) if hs.height else "-" for y in YEARS])
     head = ["List", "Strategies"]
     for y in YEARS:
         head += [f"{SHORT[y]} median wealth", f"{SHORT[y]} above 1.0", f"{SHORT[y]} timing skill (10% by luck)", f"{SHORT[y]} beat holding for the same time in"]
-    L += [table(head + ["Pass the three-year rule"], rows), ""]
+    L += [table(head + ["Pass the three-year rule"], rows), "",
+          "The wealth above is the runner's book, which rebalances to equal weight every bar. The same lists with the capital split "
+          "once over the coins at the start of each year and never rebalanced (median wealth):\n",
+          table(["List", "2020", "2021", "2022"], so_rows), ""]
+    # by rule family, beside the same rules and timeframes on the ten coins
+    fam_names = {"trend_ma": "Moving-average rules", "trend_osc": "Trend oscillators", "breakout": "Channels and breakouts",
+                 "volume": "Volume and order flow", "reversion": "Mean reversion"}
+    ten = None
+    got10 = load(VOTE)
+    if got10 is not None:
+        d10, c10, s10, r10 = got10
+        ten = wide(s10, c10, r10).filter(~pl.col("spec").str.starts_with("vote(") & (pl.col("rule") != sp.HOLD) & pl.col("eligible")
+                                         & pl.col("cadence").is_in(decl["cadences"]))
+    rows = []
+    for fam, label in fam_names.items():
+        g = real.filter(pl.col("family") == fam)
+        if not g.height:
+            continue
+        row = [label, str(g.height)]
+        for y in YEARS:
+            row += [num(float(g["book_wealth_" + y].median())), pc(float((g["p_pooled_" + y] <= 0.10).mean()))]
+        if ten is not None:
+            t = ten.filter(pl.col("family") == fam)
+            row.append(" / ".join(pc(float((t["p_pooled_" + y] <= 0.10).mean())) for y in YEARS))
+        rows.append(row)
+    head2 = ["Family", "Rules x timeframes"]
+    for y in YEARS:
+        head2 += [f"{SHORT[y]} median wealth", f"{SHORT[y]} timing skill"]
+    L += ["Every textbook rule on the 30 coins, by family, with the timing-skill share of the same rules and timeframes on the ten "
+          "coins in the last column (10% is the luck rate):\n",
+          table(head2 + (["Timing skill on the ten coins (20 / 21 / 22)"] if ten is not None else []), rows), ""]
     # the three-year passers of the ten coins, one by one
     ids = list(decl["lists"].get("three_year_consensus", [])) + list(decl["lists"].get("three_year_bare", []))
     ids = [i for i in ids if i in set(w["spec"].to_list())]
@@ -848,8 +903,75 @@ def wider_section() -> str:
     head = ["Coins"]
     for y in YEARS:
         head += [f"{SHORT[y]} median rule-coin wealth", f"{SHORT[y]} median holding", f"{SHORT[y]} timing skill, per coin"]
+    d2 = run_dir(decl["id"] + "_cost2x")
+    if (d2 / "cells.parquet").is_file():                     # the same run at 24 basis points a side
+        x = pl.read_parquet(d2 / "cells.parquet").filter(pl.col("eligible") & pl.col("spec").is_in(real["spec"].to_list())).with_columns(
+            pl.col("instrument").replace_strict(half, default="?").alias("half"))
+        for h in ("top 15 by 2019 volume", "lower 15"):
+            row = [h + ", at twice the cost"]
+            for y in YEARS:
+                g = x.filter((pl.col("half") == h) & (pl.col("period") == y))
+                row += [num(float(g["wealth"].median())) if g.height else "-", num(float(g["bh_wealth"].median())) if g.height else "-",
+                        pc(float((g["p_shift"] <= 0.10).mean())) if g.height else "-"]
+            rows.append(row)
     L += ["Every textbook rule, coin by coin, by the coin's 2019 liquidity. The lower 15 traded thinly in 2019, so 12 basis points a "
-          "side is optimistic for them.\n", table(head, rows), ""]
+          "side is optimistic for them; the last two rows repeat the run at 24.\n", table(head, rows), ""]
+    return "\n".join(L)
+
+
+WIDER_2022 = "config/static_wider_2022_v1.yaml"
+
+
+def wider2022_section() -> str:
+    """The frozen lists on the liquid coins of 2022-01-01, 2022 only."""
+    decl, _ = load_declaration(repo_root() / WIDER_2022)
+    d = run_dir(decl["id"])
+    if not (d / "strategies.parquet").is_file():
+        return ""
+    strat, cells = pl.read_parquet(d / "strategies.parquet"), pl.read_parquet(d / "cells.parquet")
+    rate = json.loads((d / "meta.json").read_text(encoding="utf-8"))["cost_per_side"]
+    af = afford(cells, rate).filter(pl.col("period") == "y2022").select("spec", "gross_excess")
+    so = split_once(cells).filter(pl.col("period") == "y2022").select("spec", "so_wealth", "so_bh")
+    s22 = strat.filter((pl.col("period") == "y2022") & pl.col("eligible")).join(af, on="spec", how="left").join(so, on="spec", how="left")
+    base = s22.filter(~pl.col("layered") & (pl.col("rule") != sp.HOLD) & ~pl.col("spec").str.starts_with("vote("))
+    groups = [("Every textbook rule", base.filter(pl.col("family") != "control")), ("Controls", base.filter(pl.col("family") == "control"))]
+    for name, ids in decl["lists"].items():
+        groups.append((WIDER_NAMES.get(name, name), s22.filter(pl.col("spec").is_in(ids))))
+    hold = s22.filter(pl.col("spec").str.starts_with("hold()|"))
+    L = ["## The falling year on the liquid coins of 1 January 2022\n",
+         "The 2020 coin list cannot hold coins that listed later, and the worst failure of 2022, LUNA, listed later. This read "
+         f"re-ranks on 1 January 2022: the {len(decl['instruments'])} largest USDT pairs of late 2021 outside the ten. LUNA is in it; its series "
+         "ends at the trading halt of 13 May 2022 near $0.00005, and the different token the venue later listed under the same symbol "
+         "is cut out. FTT ranked 51st and is not in it. One year, already spent: descriptive. Declared in "
+         "`config/static_wider_2022_v1.yaml`. 1h to 4h, scored from 15 January.\n",
+         "**Two ways to keep the book.** *Split once*: the capital is divided equally over the coins on 15 January and each coin's "
+         "share then runs on its own; a coin that goes to zero can cost at most its one share. *Rebalanced every bar*: the runner's "
+         "usual book, which tops a falling coin back up to an equal share at every bar and so keeps feeding a collapse. For the tail "
+         "question split once is the honest book, and it is the first column. (The pipeline session raised this before the run.)\n",
+         f"Holding the 30 coins ended 2022 at {num(float(hold['so_bh'].median()))} split once, and at "
+         f"{num(float(hold['bh_book_wealth'].median()))} rebalanced every bar.\n"]
+    rows = []
+    for name, g in groups:
+        if g.height:
+            rows.append([name, str(g.height), num(float(g["so_wealth"].median())), num(float(g["book_wealth"].median())),
+                         pc(float((g["so_wealth"] > 1.0).mean())), pc(float((g["p_pooled"] <= 0.10).mean())),
+                         pc(float((g["gross_excess"] > 0).mean()))])
+    L += [table(["List", "Strategies", "Median wealth 2022, split once", "Rebalanced every bar", "Above 1.0 (split once)",
+                 "Timing skill (10% by luck)", "Beat holding for the same time in"], rows), ""]
+    luna = cells.filter((pl.col("instrument") == "LUNAUSDT") & (pl.col("period") == "y2022") & ~pl.col("spec").str.contains("gate|hold|exit|confirm|vote", literal=False))
+    if luna.height:
+        rows = []
+        for fam, label in (("trend_ma", "Moving-average rules"), ("trend_osc", "Trend oscillators"), ("breakout", "Channels and breakouts"),
+                           ("volume", "Volume and order flow"), ("reversion", "Mean reversion"), ("control", "Controls")):
+            g = luna.filter(pl.col("family") == fam)
+            if g.height:
+                rows.append([label, str(g.height), num(float(g["wealth"].median())), num(float(g["wealth"].min())), num(float(g["wealth"].max())),
+                             pc(float((g["wealth"] > 0.5).mean()))])
+        bh = float(luna["bh_wealth"].median())
+        L += ["### LUNA alone\n",
+              f"Holding LUNA from 15 January to the halt ended at {bh:.5f} of the stake: a total loss. Each textbook rule on LUNA alone, "
+              "by family (wealth at the halt from 1.00):\n",
+              table(["Family", "Rules x timeframes", "Median wealth", "Worst", "Best", "Kept more than half"], rows), ""]
     return "\n".join(L)
 
 
@@ -948,9 +1070,43 @@ def freeze_section() -> str:
     return "\n".join(L)
 
 
+HEAD = """# Static layer, round three: expectancy, new ideas, and other coins
+
+**Status (2026-11-26).** This round follows `docs/STRATEGY_STATIC_V2.md`. Crypto, long or cash, 12 basis points a side, 5m to 4h. The years 2020, 2021 and 2022 had all been read before it started, so everything it finds on them is a hypothesis. The test year, 2023, is declared, frozen for, and **not fetched or read**: spending it is the owner's decision. The method is in `docs/STRATEGY_STATIC_METHOD.md` (section "Round three"). Every declaration was reviewed by the pipeline session before it was committed, and the ledger, the consensus rule, the breadth gate and the ranking rule behind gates were each recomputed blind by that session and matched exactly.
+
+## The short version
+
+1. **Expectancy is positive in rising years and negative in the falling year, at every timeframe and for every list.** One round trip of a textbook rule earned, after costs, about -0.2% at 5m and 15m in all three years. At 4h it earned +2.0% in 2020, +3.1% in 2021 and -0.65% in 2022. The frozen lists do better than that in the rising years and still lose 0.3% to 0.4% a trade in 2022. Win rates are 20% to 45% with winners two to four times the size of losers: the shape of trend following.
+2. **The state of the market at entry does not sort good trades from bad inside a year.** Trades taken with the coin, BTC or most coins below a 200-day average still made money in 2020 and 2021. What the state tracks is the year: BTC was below its 200-day average on every scored day of 2022.
+3. **A consensus of rules trades far less and beats its typical member, but that is fee relief, not timing.** With an enter/exit band a consensus makes 30% to 65% of its median member's round trips. A consensus of twenty coin flips with the same band does as well at 5m to 30m. Two consensus strategies pass the three-year rule, both the 4h consensus of channel and breakout rules (wealth 2.2, 4.6 and about 1.0 in the three years). Thirteen single rules pass and none of 36 controls does.
+4. **A faster clock adds nothing to a slow rule.** The 1h, 2h and 4h rules read at the same clock-time lookback on 5m to 2h bars trade 3% to 27% more and end within a few percent of the slow version, in none of 24 comparisons better in all three years. What hurt the fast timeframes in the second pass was the short lookback, not the slow clock; a 4h rule can be run on 15m bars and it stays a 4h rule.
+5. **One gate keeps timing value in all three years: the coin against its own 200-bar average, at 30m and 4h.** Breadth (the share of coins above their own average) passes at the same two timeframes and adds nothing on top of the coin's own average. A breadth gate on 50 daily bars behaves like the BTC gate: good in 2021, no timing value in 2022.
+6. **The ranking rule behind those gates is the best-looking thing on the ten coins.** Hold the top five coins by three-day return, only when rising, at 4h, behind the coin's own average and breadth: wealth 1.90, 4.58 and 1.08, with a worst fall of 9% in 2022. It was put together after seeing 2022, so it is a hypothesis for 2023.
+7. **A 200-day switch turns the falling year into a flat one and costs about a quarter of 2020.** Behind "only while BTC is above its 200-day average" the median 4h rule made 1.81, 4.13 and 1.00, against 2.53, 4.65 and 0.66 alone. Over three years that compounds to about the same wealth with no losing year. The switch flipped 5 times in 2020 and 19 times in 2021, and it was designed after seeing that it avoids 2022.
+8. **On thirty other coins the trend rules' timing skill mostly disappears.** At 15m to 4h, 35% and 42% of textbook rules showed timing skill on the ten coins in 2020 and 2021. On 30 other coins it was 14% and 16%, against 10% by luck. The 4h channel cluster that passes on the ten coins shows no timing skill there (p from 0.12 to 0.77). The rules still cut the falling year (the frozen layered list ended 2022 at 0.81 where holding ended at 0.27), but by being out of the market, not by timing.
+9. **On those coins the family with timing skill is mean reversion, and it cannot be traded as it stands.** 47%, 56% and 24% of mean-reversion rules showed skill there in the three years, and most still lost money to costs. One rule carried on both coin sets in all three years: buy a short pullback inside an uptrend (`rsi2_pullback`) at 1h and 2h. It is in the market 6% to 9% of the time, made about 1.2 to 1.3 in 2020 and 1.4 to 1.8 in 2021, and ended 2022 at 0.82 to 0.96.
+10. **In a collapse, trend rules get out and mean reversion does not.** On LUNA to its halt in May 2022, holding lost everything. The median trend rule kept about 95% of its stake on that coin. The median mean-reversion rule lost all of it.
+
+**What this adds up to.** Nothing here has positive expectancy, long-only, while the market falls. The rules do three things that held up in more than one test: they take part of a rising market with a fraction of holding's falls, they are out of a coin before it collapses, and a slow switch can keep them in cash through a bear market at a known price. Timing skill beyond that is thin: it is real on the ten largest coins in rising years, at the luck rate on other coins, and absent everywhere in 2022.
+
+"""
+
+
+TAIL = """## What was not done, and the limits of this round
+
+- **2023 is unread.** Every list above was fixed on years already seen. Until 2023 is read, or the frozen book has traded forward on paper for long enough, they are hypotheses.
+- **One falling year.** 2022 is the only bear market in the data and it is spent. A 200-day switch that sat out one bear market has one observation.
+- **Costs on thin coins.** The lower 15 of the other-coin list traded one to two million dollars a day in 2019. Their results at 12 basis points a side are optimistic; the table at twice the cost is the more honest one.
+- **Event triggers, sizing and grids were not run.** The old project's records on them are negative (bought spikes and volume climaxes lost to random entries; volatility targeting and blends diluted returns; long-only grids lost at every setting). They are listed, not re-tested.
+- **Mean reversion on small coins** shows timing skill and loses to costs and to collapses. Whether a slower exit, a trend condition or limit orders keep the skill and lose the tail is the open question it leaves.
+- **Exact ties.** A rule that compares two equal values can land on either side in the last digit. A shared gate (BTC, breadth) that flips on such a bar moves every coin at once: the pipeline session measured 0.3% to 0.7% of a year from a single hour. The rule library was deliberately not changed before the 2023 read, because lists frozen under one library must be read under it.
+- **The book convention.** A book here compounds the equal-weight mean of its strategies' returns, rebalanced every bar or day and not charged. Where a coin collapses that convention overstates the loss, and the tail read uses capital split once instead.
+- **FX** is still waiting for certified data.
+"""
+
+
 def report(out_path: str) -> int:
-    head_path = repo_root() / "docs" / "STRATEGY_STATIC_V3_HEAD.md"
-    head = head_path.read_bytes().decode("utf-8").rstrip("\n") + "\n" if head_path.is_file() else "# Static layer, round three\n"
+    head = HEAD
     state_intro = ("Breadth is the share of the ten coins above their own average: the cross-coin form of the one gate that kept timing "
                    "value in 2022 (the coin's own 200-bar average, `self200`). Each gate is put on every textbook rule and judged as "
                    "the second pass judged gates. `breadth200` reads 200 bars of the rule's own timeframe, `breadth_d50` reads 50 daily "
@@ -962,7 +1118,7 @@ def report(out_path: str) -> int:
     parts = [head, ledger_section(), cash_note(), vote_section(), clock_section(),
              gates_section(STATE, "Market-state gates on every rule", state_intro),
              gates_section(STATE_XS, "The ranking rule behind the gates", xs_intro),
-             slow_section(), wider_section(), freeze_section(), books_section()]
+             slow_section(), wider_section(), wider2022_section(), freeze_section(), books_section(), TAIL]
     text = "\n".join(p for p in parts if p).rstrip("\n") + "\n"
     path = repo_root() / out_path
     path.write_bytes(text.encode("utf-8"))

@@ -223,6 +223,53 @@ python -m strategy.rolling --declaration config/static_rolling_2022.yaml
 python -m strategy.explore report
 ```
 
+## Round three: expectancy, new ideas on three seen years, and a year held back
+
+Results: `docs/STRATEGY_STATIC_V3.md`. After the second pass all three years (2020, 2021, 2022) had been read for every rule in the library. Round three therefore works differently: everything it finds on those years is a hypothesis, and the test is a year nobody has read.
+
+**The year held back.** 2023 (scored from 15 January to 31 December) is named as sealed in every round-three declaration, so the runner never loads it. It has not been fetched. The lists for it are frozen and the runs are declared, and the read waits for the owner, because it spends the last unread year before the old project's wall (2024-05-15) and cannot be undone.
+
+**Expectancy ledger.** `strategy/ledger.py` re-walks any list of specs and records each round trip: net result after both costs, and the state of the market when the trade was decided. A state is read from daily bars as of the close that decided the entry (the bar before the fill), never later. Volatility terciles for a year use the previous calendar year's breakpoints. The states are fixed in the declaration before the run. The ledger describes; pooled round trips are too dependent to test anything.
+
+**The three-year freeze rule.** With three seen years, the two-year rule of the second pass is too easy. The pipeline session reviewed the first draft and found two holes, both closed before any run:
+
+1. "Above buy and hold in 2022" is nearly free for anything partly in cash. The 2022 leg is now exposure-matched: the result before costs must be above what holding the same coins made on the same bars *for the same time in the market*.
+2. Two rising years can carry a combined p-value alone (0.001, 0.001 and 0.5 combine to about 0.00006). The 2022 p-value must also be at most 0.20 on its own.
+
+So: *robust* = book wealth above 1.0 in at least two of the three years and the exposure-matched 2022 leg; *skill* = Fisher's combined p of the three yearly shift tests at most 0.01 and the 2022 p at most 0.20. The no-skill controls are put through the same rule, and nothing is frozen from a declaration if one of its controls passes.
+
+**New parts of the spec.**
+
+- `rule: vote` is a consensus of member rules with an enter and an exit level. Its control is a consensus of twenty coin flips under the same levels, which shows what the band's long holds earn with no information.
+- A `breadth` gate reads the share of a universe above its own average.
+- In a `layers` block a variant gate marked `keep: true` stays real in the placebo and in the warm base. A composite of two gates then answers one question: what the second gate adds to the first.
+- A `clock` block reads a slow timeframe's rule at the same clock-time lookback on faster bars (every length multiplied by the ratio of the bar widths), bare and with a twin that must hold one slow bar and wait one slow bar. Rules whose thresholds are in units of one bar's range, and oscillators with fixed levels, are reported apart: on a faster clock they are different rules.
+
+**A gate built after looking.** The ledger showed that BTC was below its 200-day average on every scored day of 2022. The 200-day switches were declared after that and say so. Their run gives no verdict: a switch that is off all year has a placebo that is off all year, and a handful of flips is a handful of decisions. They are frozen for 2023 as a hypothesis.
+
+**Other coins.** Every list was chosen on ten coins. `config/static_wider_v1.yaml` runs the frozen lists, spec for spec, on the 30 largest 2019 USDT pairs outside the ten. The list is point-in-time (knowable on 1 January 2020) and built from the venue's archive, which keeps delisted pairs. A series that ends is cash from its last bar and no successor is spliced in. The base rate is every textbook rule on the same 30 coins.
+
+**Review.** As in the second pass, the pipeline session reviewed each declaration before it was committed and recomputed cells blind afterwards (the ledger, the consensus, the ranking rule behind gates).
+
+```bash
+# the expectancy ledger
+python -m strategy.ledger --declaration config/static_expectancy_v1.yaml
+
+# discovery on 2020-2022 (2023 is sealed in each declaration and is not loaded)
+python -m strategy.surface --declaration config/static_vote_v1.yaml
+python -m strategy.surface --declaration config/static_clock_v1.yaml --workers 2
+python -m strategy.surface --declaration config/static_state_v1.yaml
+python -m strategy.surface --declaration config/static_state_xs_v1.yaml
+python -m strategy.surface --declaration config/static_state_slow_v1.yaml
+python -m strategy.surface --declaration config/static_wider_v1.yaml
+
+# freeze the lists for 2023 and write its declarations and the frozen book; reads no 2023 data
+python -m strategy.round3 freeze
+
+# write the results document
+python -m strategy.round3 report
+```
+
 ## Files
 
 | File | Role |
@@ -240,3 +287,8 @@ python -m strategy.explore report
 | `strategy/feed.py`, `strategy/paper.py` | Bars from the venue, the replay and the live paper loop |
 | `config/static_carry_v1.yaml`, `config/static_permutations_v1.yaml`, `config/static_layers_v2.yaml`, `config/static_rolling_v1.yaml` | The second-pass declarations |
 | `config/static_sealed_2022_*.yaml`, `config/static_rolling_2022.yaml` | The sealed year: the freeze and the four parts of its one read |
+| `strategy/ledger.py`, `config/static_expectancy_v1.yaml` | The expectancy ledger and its declaration |
+| `config/static_vote_v1.yaml`, `config/static_clock_v1.yaml`, `config/static_state_v1.yaml`, `config/static_state_xs_v1.yaml`, `config/static_state_slow_v1.yaml`, `config/static_wider_v1.yaml` | The round-three declarations |
+| `strategy/round3.py` | Round-three analysis, the freeze for 2023 and the third results document |
+| `config/static_sealed_2023_*.yaml` | The year held back: the freeze and the declared, unrun parts of its one read |
+| `strategy/orders.py` | The order plan between a paper book and an account |
