@@ -268,6 +268,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `strategy/paper.py` | Paper trading: one stepping engine for a bar-by-bar replay of a past period and for live Binance bars; sends no order |
 | `strategy/rank.py` | Pass marks, the frozen ranking, the sealed verdict, and the results report |
 | `strategy/rolling.py` | The rolling selector: window results traded from flat for every strategy and date, the selections, matched random benchmarks and week-level statistics |
+| `strategy/round3.py` | Round-three analysis: the expectancy tables, the consensus, clock and gate comparisons on three years, the three-year freeze rule, the freeze and declarations for 2023, and the generated results document `docs/STRATEGY_STATIC_V3.md` |
 | `strategy/rules.py` | The static rule library: one function per naive indicator rule |
 | `strategy/signals.py` | The first three strategy functions |
 | `strategy/spec.py` | Strategy spec v1: one declarative form (rule, settings, timeframe, gates, hold, exits) and the one reader the census, replay and live loop share |
@@ -298,6 +299,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `tests/test_paper.py` | Paper engine: accounting equals the census, no decision reads a later bar, the live loop equals the replay, exact bar aggregation |
 | `tests/test_parse_and_contract.py` | Parser and contract tests |
 | `tests/test_rank.py` | Ranking statistics and the freeze, verdict, and report path on made-up data |
+| `tests/test_round3.py` | Round-three analysis: the combined p-value of three years, the exposure-matched measure, the three-year freeze rule, and expectancy arithmetic |
 | `tests/test_resume.py` | Interrupt/resume and status tests |
 | `tests/test_rolling.py` | Rolling selector: a window equals the paper engine trading it from flat, nothing read at t depends on later bars, random tie-breaks, planted and noise universes |
 | `tests/test_rules.py` | Every declared rule: no look-ahead, direction, mirror symmetry, and indicator maths |
