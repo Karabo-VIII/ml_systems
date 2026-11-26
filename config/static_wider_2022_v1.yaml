@@ -1,0 +1,1386 @@
+# THE FROZEN LISTS ON THE LIQUID COINS OF 1 JANUARY 2022 -- 2022 only, descriptive.
+#
+# Why. config/static_wider_v1.yaml holds a coin list fixed on 2020-01-01. That
+# list cannot contain coins that listed later, and the worst failure of the
+# falling year, LUNA, listed later. So 2022 on the 2020 list understates the
+# tail a trader in "the liquid coins" carried. This run re-ranks on
+# 2022-01-01: the 30 largest Binance spot USDT pairs by October-December 2021
+# quote volume outside the ten, built by the pipeline session from the venue's
+# archive (delisted pairs kept; stablecoins, fiat, gold and leveraged tokens
+# out). Seven of the 30 are also in the 2020 list.
+#
+# Two things about the list, stated before the run:
+#   - LUNA is in it (rank 12 overall). Its series here is the classic token
+#     and ends at the trading halt of 13 May 2022 at about $0.00005; the crash
+#     from $82 is in the bars. The venue's archive continues the same symbol
+#     with a different token (Terra 2.0) from 31 May. That is a successor and
+#     is not spliced in: klines from 20 May on are cut, and LUNA is cash after
+#     its last bar. Read continuously, the splice would book a gain of about
+#     twenty thousand times out of nothing.
+#   - FTT is NOT in it. It ranked 51st overall, outside the top 30, and the
+#     list is not stretched to bring in a coin because it is known to have
+#     failed.
+#
+# DESCRIPTIVE. 2022 is a spent year for every list here, and only one year is
+# scored. Nothing is chosen from this run.
+#
+# Committed BEFORE its run.
+
+id: static_wider_2022_v1
+declared_utc: '2026-11-26'
+owner_directive: '2026-11-26: close gaps in the strategy layer before a walkthrough (the gap: the falling-year tail on coins outside the ten).'
+prior_looks: [Every result on the ten coins. No bar of the 23 coins that are new in this list had been read by this session when this file was committed; the seven shared with config/static_wider_v1.yaml
+    were being read by that run., General knowledge - LUNA collapsed in May 2022 and FTT in November 2022. The list was built by rank alone.]
+source: klines
+source_note: Venue klines for 2021-07 to 2022-12 only, filled from the venue's archive by the pipeline session, with the LUNA cut described above.
+history_start: '2021-07-01'
+history_note: Six months of warm-up before the scored year. GALA and DYDX listed in September 2021 and SHIB in May 2021, so their warm-up is shorter; a rule or gate still warming up is in cash.
+side: long_flat
+instruments: [SHIBUSDT, SANDUSDT, MANAUSDT, DOTUSDT, GALAUSDT, LUNAUSDT, MATICUSDT, FTMUSDT, TRXUSDT, FILUSDT, AXSUSDT, LRCUSDT, OMGUSDT, SLPUSDT, CHZUSDT, VETUSDT, NEARUSDT, ATOMUSDT, ALICEUSDT, DYDXUSDT,
+  ONEUSDT, ALGOUSDT, ICPUSDT, EOSUSDT, TLMUSDT, CHRUSDT, EGLDUSDT, IOTXUSDT, THETAUSDT, CRVUSDT]
+gate_instruments: The BTC gate of some layered strategies reads BTCUSDT daily bars from the existing cache.
+cadences: [time_1h, time_2h, time_4h]
+periods:
+  y2022: ['2022-01-15', '2023-01-01']
+  y2023: ['2023-01-15', '2024-01-01']
+sealed_periods: [y2023]
+embargo_days: 0
+eligibility: {min_scored_bars_frac: 0.25, min_instruments: 5, min_round_trips: 30}
+eligibility_note: A coin counts in the book if it has bars for at least a quarter of the scored year, so LUNA (January to mid-May, about a third of it) is in. With the usual 50% it would drop out and the
+  tail this run exists to show would vanish.
+'null': all
+lists:
+  settings: [cvd_trend(50)|time_1h, 'ema_cross(21,55)|time_1h', 'hma_cross(21,55)|time_1h', 'keltner(20,2)|time_1h', 'kst(10,15,20,30,10,10,10,15,9)|time_1h', 'mfi_trend(14,60,40)|time_1h', 'range_expansion(20,1.5)|time_1h',
+    'rsi2_pullback(200,2,10,5)|time_1h', 'sma_cross(10,50)|time_1h', 'tema_cross(21,55)|time_1h', 'triple_ma(10,20,50)|time_1h', 'vwma_cross(10,50)|time_1h', 'zlema_cross(21,55)|time_1h', 'atr_channel(20,2)|time_2h',
+    'atr_channel(55,3)|time_2h', 'awesome_osc(5,34)|time_2h', 'boll_ride(20,2)|time_2h', cvd_trend(50)|time_2h, 'ema_cross(12,26)|time_2h', 'golden_slope(50,200,20)|time_2h', 'ibs_revert(0.2,0.8)|time_2h',
+    'keltner(20,2)|time_2h', 'linreg_chan(50,2)|time_2h', 'near_high(111,0.02)|time_2h', 'range_expansion(20,1.5)|time_2h', 'rsi2_pullback(200,2,10,5)|time_2h', taker_ratio(14)|time_2h, 'tsi(25,13)|time_2h',
+    'tsmom_va(60,0.5)|time_2h', 'adx_trend(14,25)|time_4h', 'atr_channel(20,2)|time_4h', 'boll_ride(20,2)|time_4h', 'cci_trend(20,100)|time_4h', cvd_trend(50)|time_4h, elder_ray(13)|time_4h, 'keltner(20,2)|time_4h',
+    'near_high(111,0.02)|time_4h', 'near_high(55,0.02)|time_4h', 'range_expansion(20,1.5)|time_4h', 'rsi_trend(14,55,45)|time_4h', taker_ratio(14)|time_4h, 'triple_ma(20,50,200)|time_4h']
+  layers: ['sma_cross(10,50)|time_1h|gate[price_sma(50)@4h]', 'sma_cross(10,50)|time_1h|min_hold(12)|cooldown(6)', 'ema_cross(12,26)|time_2h|gate[price_sma(50)@1d]', 'ema_cross(12,26)|time_2h|gate[taker_ratio(14)]',
+    'ema_cross(12,26)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'ema_cross(12,26)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]', 'ema_cross(21,55)|time_1h|gate[price_sma(50)@4h]',
+    'ema_cross(21,55)|time_1h|min_hold(12)|cooldown(6)', 'hma_cross(21,55)|time_1h|gate[price_sma(50)@4h]', 'hma_cross(21,55)|time_1h|min_hold(12)|cooldown(6)', 'tema_cross(21,55)|time_1h|gate[price_sma(50)@4h]',
+    'tema_cross(21,55)|time_1h|min_hold(12)|cooldown(6)', 'zlema_cross(21,55)|time_1h|gate[price_sma(50)@4h]', 'zlema_cross(21,55)|time_1h|min_hold(12)|cooldown(6)', 'vwma_cross(10,50)|time_1h|gate[price_sma(50)@4h]',
+    'vwma_cross(10,50)|time_1h|min_hold(12)|cooldown(6)', 'triple_ma(10,20,50)|time_1h|gate[price_sma(50)@4h]', 'triple_ma(10,20,50)|time_1h|min_hold(12)|cooldown(6)', 'triple_ma(20,50,200)|time_4h|gate[price_sma(50)@1d]',
+    'triple_ma(20,50,200)|time_4h|gate[price_sma(200)]', 'triple_ma(20,50,200)|time_4h|gate[taker_ratio(14)]', 'triple_ma(20,50,200)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'golden_slope(50,200,20)|time_2h|gate[price_sma(50)@1d]',
+    'golden_slope(50,200,20)|time_2h|gate[taker_ratio(14)]', 'golden_slope(50,200,20)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'golden_slope(50,200,20)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]',
+    'tsmom_va(60,0.5)|time_2h|gate[price_sma(50)@1d]', 'tsmom_va(60,0.5)|time_2h|gate[taker_ratio(14)]', 'tsmom_va(60,0.5)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'tsmom_va(60,0.5)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]',
+    'adx_trend(14,25)|time_4h|gate[price_sma(50)@1d]', 'adx_trend(14,25)|time_4h|gate[price_sma(200)]', 'adx_trend(14,25)|time_4h|gate[taker_ratio(14)]', 'adx_trend(14,25)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'kst(10,15,20,30,10,10,10,15,9)|time_1h|gate[price_sma(50)@4h]', 'kst(10,15,20,30,10,10,10,15,9)|time_1h|min_hold(12)|cooldown(6)', 'rsi_trend(14,55,45)|time_4h|gate[price_sma(50)@1d]', 'rsi_trend(14,55,45)|time_4h|gate[price_sma(200)]',
+    'rsi_trend(14,55,45)|time_4h|gate[taker_ratio(14)]', 'rsi_trend(14,55,45)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'cci_trend(20,100)|time_4h|gate[price_sma(50)@1d]', 'cci_trend(20,100)|time_4h|gate[price_sma(200)]',
+    'cci_trend(20,100)|time_4h|gate[taker_ratio(14)]', 'cci_trend(20,100)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'tsi(25,13)|time_2h|gate[price_sma(50)@1d]', 'tsi(25,13)|time_2h|gate[taker_ratio(14)]',
+    'tsi(25,13)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'tsi(25,13)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]', 'awesome_osc(5,34)|time_2h|gate[price_sma(50)@1d]',
+    'awesome_osc(5,34)|time_2h|gate[taker_ratio(14)]', 'awesome_osc(5,34)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'awesome_osc(5,34)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]',
+    'elder_ray(13)|time_4h|gate[price_sma(50)@1d]', 'elder_ray(13)|time_4h|gate[price_sma(200)]', 'elder_ray(13)|time_4h|gate[taker_ratio(14)]', 'elder_ray(13)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'near_high(55,0.02)|time_4h|gate[price_sma(50)@1d]', 'near_high(55,0.02)|time_4h|gate[price_sma(200)]', 'near_high(55,0.02)|time_4h|gate[taker_ratio(14)]', 'near_high(55,0.02)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'near_high(111,0.02)|time_2h|gate[price_sma(50)@1d]', 'near_high(111,0.02)|time_2h|gate[taker_ratio(14)]', 'near_high(111,0.02)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'near_high(111,0.02)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]',
+    'near_high(111,0.02)|time_4h|gate[price_sma(50)@1d]', 'near_high(111,0.02)|time_4h|gate[price_sma(200)]', 'near_high(111,0.02)|time_4h|gate[taker_ratio(14)]', 'near_high(111,0.02)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'atr_channel(20,2)|time_2h|gate[price_sma(50)@1d]', 'atr_channel(20,2)|time_2h|gate[taker_ratio(14)]', 'atr_channel(20,2)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'atr_channel(20,2)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]',
+    'atr_channel(20,2)|time_4h|gate[price_sma(50)@1d]', 'atr_channel(20,2)|time_4h|gate[price_sma(200)]', 'atr_channel(20,2)|time_4h|gate[taker_ratio(14)]', 'atr_channel(20,2)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'atr_channel(55,3)|time_2h|gate[price_sma(50)@1d]', 'atr_channel(55,3)|time_2h|gate[taker_ratio(14)]', 'atr_channel(55,3)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'atr_channel(55,3)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]',
+    'keltner(20,2)|time_1h|gate[price_sma(50)@4h]', 'keltner(20,2)|time_1h|min_hold(12)|cooldown(6)', 'keltner(20,2)|time_2h|gate[price_sma(50)@1d]', 'keltner(20,2)|time_2h|gate[taker_ratio(14)]', 'keltner(20,2)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'keltner(20,2)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]', 'keltner(20,2)|time_4h|gate[price_sma(50)@1d]', 'keltner(20,2)|time_4h|gate[price_sma(200)]', 'keltner(20,2)|time_4h|gate[taker_ratio(14)]',
+    'keltner(20,2)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'boll_ride(20,2)|time_2h|gate[price_sma(50)@1d]', 'boll_ride(20,2)|time_2h|gate[taker_ratio(14)]', 'boll_ride(20,2)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'boll_ride(20,2)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]', 'boll_ride(20,2)|time_4h|gate[price_sma(50)@1d]', 'boll_ride(20,2)|time_4h|gate[price_sma(200)]', 'boll_ride(20,2)|time_4h|gate[taker_ratio(14)]',
+    'boll_ride(20,2)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'linreg_chan(50,2)|time_2h|gate[price_sma(50)@1d]', 'linreg_chan(50,2)|time_2h|gate[taker_ratio(14)]', 'linreg_chan(50,2)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'linreg_chan(50,2)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]', 'range_expansion(20,1.5)|time_1h|gate[price_sma(50)@4h]', 'range_expansion(20,1.5)|time_1h|min_hold(12)|cooldown(6)',
+    'range_expansion(20,1.5)|time_2h|gate[price_sma(50)@1d]', 'range_expansion(20,1.5)|time_2h|gate[taker_ratio(14)]', 'range_expansion(20,1.5)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'range_expansion(20,1.5)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]', 'range_expansion(20,1.5)|time_4h|gate[price_sma(50)@1d]', 'range_expansion(20,1.5)|time_4h|gate[price_sma(200)]',
+    'range_expansion(20,1.5)|time_4h|gate[taker_ratio(14)]', 'range_expansion(20,1.5)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'rsi2_pullback(200,2,10,5)|time_1h|gate[price_sma(50)@4h]',
+    'rsi2_pullback(200,2,10,5)|time_1h|min_hold(12)|cooldown(6)', 'rsi2_pullback(200,2,10,5)|time_2h|gate[price_sma(50)@1d]', 'rsi2_pullback(200,2,10,5)|time_2h|gate[taker_ratio(14)]', 'rsi2_pullback(200,2,10,5)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'rsi2_pullback(200,2,10,5)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]', 'ibs_revert(0.2,0.8)|time_2h|gate[price_sma(50)@1d]', 'ibs_revert(0.2,0.8)|time_2h|gate[taker_ratio(14)]', 'ibs_revert(0.2,0.8)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'ibs_revert(0.2,0.8)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]', 'mfi_trend(14,60,40)|time_1h|gate[price_sma(50)@4h]', 'mfi_trend(14,60,40)|time_1h|min_hold(12)|cooldown(6)', 'cvd_trend(50)|time_1h|gate[price_sma(50)@4h]',
+    cvd_trend(50)|time_1h|min_hold(12)|cooldown(6), 'cvd_trend(50)|time_2h|gate[price_sma(50)@1d]', 'cvd_trend(50)|time_2h|gate[taker_ratio(14)]', 'cvd_trend(50)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'cvd_trend(50)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]', 'cvd_trend(50)|time_4h|gate[price_sma(50)@1d]', 'cvd_trend(50)|time_4h|gate[price_sma(200)]', 'cvd_trend(50)|time_4h|gate[taker_ratio(14)]',
+    'cvd_trend(50)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]', 'taker_ratio(14)|time_2h|gate[price_sma(50)@1d]', 'taker_ratio(14)|time_2h|gate[taker_ratio(14)]', 'taker_ratio(14)|time_2h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]',
+    'taker_ratio(14)|time_2h|gate[BTCUSDT:price_sma(50)@1d]|exit[trail_atr(14,3)]', 'taker_ratio(14)|time_4h|gate[price_sma(50)@1d]', 'taker_ratio(14)|time_4h|gate[price_sma(200)]', 'taker_ratio(14)|time_4h|gate[taker_ratio(14)]',
+    'taker_ratio(14)|time_4h|gate[price_sma(50)@1d]|gate[BTCUSDT:price_sma(50)@1d]']
+  three_year_bare: ['atr_channel(20,2)|time_4h', 'keltner(20,2)|time_4h', 'range_expansion(20,1.5)|time_4h', 'rsi2_pullback(200,2,10,5)|time_2h', 'ibs_revert(0.2,0.8)|time_2h', cvd_trend(50)|time_2h, 'hma_cross(21,55)|time_1h',
+    'zlema_cross(21,55)|time_1h', 'range_expansion(20,1.5)|time_1h', 'rsi2_pullback(200,2,10,5)|time_1h', cvd_trend(50)|time_1h]
+  three_year_consensus: ['vote(0.6,0.4)|time_4h|of[14:6c3dbc]', 'vote(0.7,0.3)|time_4h|of[14:6c3dbc]']
+specs:
+  census: config/strategy_static_2020.yaml
+  list:
+  - rule: hold
+    params: {}
+    cadence: time_1h
+  - rule: hold
+    params: {}
+    cadence: time_2h
+  - rule: hold
+    params: {}
+    cadence: time_4h
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_1h
+  - rule: ema_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+  - rule: hma_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_1h
+  - rule: kst
+    params: {r1: 10, r2: 15, r3: 20, r4: 30, s1: 10, s2: 10, s3: 10, s4: 15, signal: 9}
+    cadence: time_1h
+  - rule: mfi_trend
+    params: {n: 14, hi: 60.0, lo: 40.0}
+    cadence: time_1h
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_1h
+  - rule: rsi2_pullback
+    params: {trend: 200, rsi_n: 2, lo: 10.0, exit_n: 5}
+    cadence: time_1h
+  - rule: sma_cross
+    params: {fast: 10, slow: 50}
+    cadence: time_1h
+  - rule: tema_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+  - rule: triple_ma
+    params: {fast: 10, mid: 20, slow: 50}
+    cadence: time_1h
+  - rule: vwma_cross
+    params: {fast: 10, slow: 50}
+    cadence: time_1h
+  - rule: zlema_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+  - rule: atr_channel
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+  - rule: atr_channel
+    params: {n: 55, k: 3.0}
+    cadence: time_2h
+  - rule: awesome_osc
+    params: {fast: 5, slow: 34}
+    cadence: time_2h
+  - rule: boll_ride
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_2h
+  - rule: ema_cross
+    params: {fast: 12, slow: 26}
+    cadence: time_2h
+  - rule: golden_slope
+    params: {fast: 50, slow: 200, slope: 20}
+    cadence: time_2h
+  - rule: ibs_revert
+    params: {lo: 0.2, hi: 0.8}
+    cadence: time_2h
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+  - rule: linreg_chan
+    params: {n: 50, k: 2.0}
+    cadence: time_2h
+  - rule: near_high
+    params: {n: 111, pct: 0.02}
+    cadence: time_2h
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_2h
+  - rule: rsi2_pullback
+    params: {trend: 200, rsi_n: 2, lo: 10.0, exit_n: 5}
+    cadence: time_2h
+  - rule: taker_ratio
+    params: {n: 14}
+    cadence: time_2h
+  - rule: tsi
+    params: {long_n: 25, short_n: 13}
+    cadence: time_2h
+  - rule: tsmom_va
+    params: {n: 60, th: 0.5}
+    cadence: time_2h
+  - rule: adx_trend
+    params: {n: 14, th: 25.0}
+    cadence: time_4h
+  - rule: atr_channel
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+  - rule: boll_ride
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+  - rule: cci_trend
+    params: {n: 20, th: 100.0}
+    cadence: time_4h
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_4h
+  - rule: elder_ray
+    params: {n: 13}
+    cadence: time_4h
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+  - rule: near_high
+    params: {n: 111, pct: 0.02}
+    cadence: time_4h
+  - rule: near_high
+    params: {n: 55, pct: 0.02}
+    cadence: time_4h
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_4h
+  - rule: rsi_trend
+    params: {n: 14, hi: 55.0, lo: 45.0}
+    cadence: time_4h
+  - rule: taker_ratio
+    params: {n: 14}
+    cadence: time_4h
+  - rule: triple_ma
+    params: {fast: 20, mid: 50, slow: 200}
+    cadence: time_4h
+  - rule: sma_cross
+    params: {fast: 10, slow: 50}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: sma_cross
+    params: {fast: 10, slow: 50}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: ema_cross
+    params: {fast: 12, slow: 26}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: ema_cross
+    params: {fast: 12, slow: 26}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: ema_cross
+    params: {fast: 12, slow: 26}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: ema_cross
+    params: {fast: 12, slow: 26}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: ema_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: ema_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: hma_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: hma_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: tema_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: tema_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: zlema_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: zlema_cross
+    params: {fast: 21, slow: 55}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: vwma_cross
+    params: {fast: 10, slow: 50}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: vwma_cross
+    params: {fast: 10, slow: 50}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: triple_ma
+    params: {fast: 10, mid: 20, slow: 50}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: triple_ma
+    params: {fast: 10, mid: 20, slow: 50}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: triple_ma
+    params: {fast: 20, mid: 50, slow: 200}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: triple_ma
+    params: {fast: 20, mid: 50, slow: 200}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: triple_ma
+    params: {fast: 20, mid: 50, slow: 200}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: triple_ma
+    params: {fast: 20, mid: 50, slow: 200}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: golden_slope
+    params: {fast: 50, slow: 200, slope: 20}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: golden_slope
+    params: {fast: 50, slow: 200, slope: 20}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: golden_slope
+    params: {fast: 50, slow: 200, slope: 20}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: golden_slope
+    params: {fast: 50, slow: 200, slope: 20}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: tsmom_va
+    params: {n: 60, th: 0.5}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: tsmom_va
+    params: {n: 60, th: 0.5}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: tsmom_va
+    params: {n: 60, th: 0.5}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: tsmom_va
+    params: {n: 60, th: 0.5}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: adx_trend
+    params: {n: 14, th: 25.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: adx_trend
+    params: {n: 14, th: 25.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: adx_trend
+    params: {n: 14, th: 25.0}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: adx_trend
+    params: {n: 14, th: 25.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: kst
+    params: {r1: 10, r2: 15, r3: 20, r4: 30, s1: 10, s2: 10, s3: 10, s4: 15, signal: 9}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: kst
+    params: {r1: 10, r2: 15, r3: 20, r4: 30, s1: 10, s2: 10, s3: 10, s4: 15, signal: 9}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: rsi_trend
+    params: {n: 14, hi: 55.0, lo: 45.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: rsi_trend
+    params: {n: 14, hi: 55.0, lo: 45.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: rsi_trend
+    params: {n: 14, hi: 55.0, lo: 45.0}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: rsi_trend
+    params: {n: 14, hi: 55.0, lo: 45.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: cci_trend
+    params: {n: 20, th: 100.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: cci_trend
+    params: {n: 20, th: 100.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: cci_trend
+    params: {n: 20, th: 100.0}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: cci_trend
+    params: {n: 20, th: 100.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: tsi
+    params: {long_n: 25, short_n: 13}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: tsi
+    params: {long_n: 25, short_n: 13}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: tsi
+    params: {long_n: 25, short_n: 13}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: tsi
+    params: {long_n: 25, short_n: 13}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: awesome_osc
+    params: {fast: 5, slow: 34}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: awesome_osc
+    params: {fast: 5, slow: 34}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: awesome_osc
+    params: {fast: 5, slow: 34}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: awesome_osc
+    params: {fast: 5, slow: 34}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: elder_ray
+    params: {n: 13}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: elder_ray
+    params: {n: 13}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: elder_ray
+    params: {n: 13}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: elder_ray
+    params: {n: 13}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: near_high
+    params: {n: 55, pct: 0.02}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: near_high
+    params: {n: 55, pct: 0.02}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: near_high
+    params: {n: 55, pct: 0.02}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: near_high
+    params: {n: 55, pct: 0.02}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: near_high
+    params: {n: 111, pct: 0.02}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: near_high
+    params: {n: 111, pct: 0.02}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: near_high
+    params: {n: 111, pct: 0.02}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: near_high
+    params: {n: 111, pct: 0.02}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: near_high
+    params: {n: 111, pct: 0.02}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: near_high
+    params: {n: 111, pct: 0.02}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: near_high
+    params: {n: 111, pct: 0.02}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: near_high
+    params: {n: 111, pct: 0.02}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: atr_channel
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: atr_channel
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: atr_channel
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: atr_channel
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: atr_channel
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: atr_channel
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: atr_channel
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: atr_channel
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: atr_channel
+    params: {n: 55, k: 3.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: atr_channel
+    params: {n: 55, k: 3.0}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: atr_channel
+    params: {n: 55, k: 3.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: atr_channel
+    params: {n: 55, k: 3.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: keltner
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: boll_ride
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: boll_ride
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: boll_ride
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: boll_ride
+    params: {n: 20, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: boll_ride
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: boll_ride
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: boll_ride
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: boll_ride
+    params: {n: 20, k: 2.0}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: linreg_chan
+    params: {n: 50, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: linreg_chan
+    params: {n: 50, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: linreg_chan
+    params: {n: 50, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: linreg_chan
+    params: {n: 50, k: 2.0}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: range_expansion
+    params: {n: 20, k: 1.5}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: rsi2_pullback
+    params: {trend: 200, rsi_n: 2, lo: 10.0, exit_n: 5}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: rsi2_pullback
+    params: {trend: 200, rsi_n: 2, lo: 10.0, exit_n: 5}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: rsi2_pullback
+    params: {trend: 200, rsi_n: 2, lo: 10.0, exit_n: 5}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: rsi2_pullback
+    params: {trend: 200, rsi_n: 2, lo: 10.0, exit_n: 5}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: rsi2_pullback
+    params: {trend: 200, rsi_n: 2, lo: 10.0, exit_n: 5}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: rsi2_pullback
+    params: {trend: 200, rsi_n: 2, lo: 10.0, exit_n: 5}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: ibs_revert
+    params: {lo: 0.2, hi: 0.8}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: ibs_revert
+    params: {lo: 0.2, hi: 0.8}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: ibs_revert
+    params: {lo: 0.2, hi: 0.8}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: ibs_revert
+    params: {lo: 0.2, hi: 0.8}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: mfi_trend
+    params: {n: 14, hi: 60.0, lo: 40.0}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: mfi_trend
+    params: {n: 14, hi: 60.0, lo: 40.0}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_1h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_4h
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_1h
+    hold: {min_hold: 12, cooldown: 6}
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: cvd_trend
+    params: {n: 50}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: taker_ratio
+    params: {n: 14}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: taker_ratio
+    params: {n: 14}
+    cadence: time_2h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: taker_ratio
+    params: {n: 14}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: taker_ratio
+    params: {n: 14}
+    cadence: time_2h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+    exits:
+    - {kind: trail_atr, n: 14, k: 3.0}
+  - rule: taker_ratio
+    params: {n: 14}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+  - rule: taker_ratio
+    params: {n: 14}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 200}
+  - rule: taker_ratio
+    params: {n: 14}
+    cadence: time_4h
+    gates:
+    - rule: taker_ratio
+      params: {n: 14}
+  - rule: taker_ratio
+    params: {n: 14}
+    cadence: time_4h
+    gates:
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+    - rule: price_sma
+      params: {n: 50}
+      cadence: time_1d
+      instrument: BTCUSDT
+  - rule: vote
+    params: {enter: 0.6, exit: 0.4}
+    cadence: time_4h
+    members:
+    - rule: donchian
+      params: {entry: 20, exit: 10}
+    - rule: donchian
+      params: {entry: 55, exit: 20}
+    - rule: donchian_mid
+      params: {n: 20}
+    - rule: near_high
+      params: {n: 55, pct: 0.02}
+    - rule: near_high
+      params: {n: 111, pct: 0.02}
+    - rule: atr_channel
+      params: {n: 20, k: 2.0}
+    - rule: atr_channel
+      params: {n: 55, k: 3.0}
+    - rule: keltner
+      params: {n: 20, k: 2.0}
+    - rule: boll_ride
+      params: {n: 20, k: 2.0}
+    - rule: squeeze_break
+      params: {n: 20, k: 2.0, look: 120, arm: 10}
+    - rule: linreg_chan
+      params: {n: 50, k: 2.0}
+    - rule: range_expansion
+      params: {n: 20, k: 1.5}
+    - rule: pivot_trend
+      params: {}
+    - rule: fractal_break
+      params: {k: 2}
+  - rule: vote
+    params: {enter: 0.7, exit: 0.3}
+    cadence: time_4h
+    members:
+    - rule: donchian
+      params: {entry: 20, exit: 10}
+    - rule: donchian
+      params: {entry: 55, exit: 20}
+    - rule: donchian_mid
+      params: {n: 20}
+    - rule: near_high
+      params: {n: 55, pct: 0.02}
+    - rule: near_high
+      params: {n: 111, pct: 0.02}
+    - rule: atr_channel
+      params: {n: 20, k: 2.0}
+    - rule: atr_channel
+      params: {n: 55, k: 3.0}
+    - rule: keltner
+      params: {n: 20, k: 2.0}
+    - rule: boll_ride
+      params: {n: 20, k: 2.0}
+    - rule: squeeze_break
+      params: {n: 20, k: 2.0, look: 120, arm: 10}
+    - rule: linreg_chan
+      params: {n: 50, k: 2.0}
+    - rule: range_expansion
+      params: {n: 20, k: 1.5}
+    - rule: pivot_trend
+      params: {}
+    - rule: fractal_break
+      params: {k: 2}
+reading:
+  per_list: ['median book wealth over the scored part of 2022, beside holding the 30 coins and beside the median textbook rule on them', share with book wealth above 1.0; share with shift-test p at most
+      0.10; share that beat holding for the same time in the market]
+  the_tail: On LUNA alone - the median textbook rule's result beside holding it to the halt, and the share of rules that were out of the coin before 9 May. This is the question a long-or-cash rule exists
+    to answer.
+  no_verdict: One year, already spent. Reported; nothing is chosen or frozen from it.
+expected: ['Holding the 30 ends lower than holding the 2020 list did, because of LUNA and the 2021 favourites.', 'Trend rules are out of LUNA before the final collapse (it had been falling for days), so
+    their loss on it is far smaller than holding''s; mean-reversion rules buy the fall and take it.']
