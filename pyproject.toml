@@ -32,7 +32,7 @@ mlsys = "pipeline.cli:main"
 version = {attr = "pipeline.constants.CONTRACT_VERSION"}
 
 [tool.setuptools.packages.find]
-include = ["pipeline", "pipeline.*", "strategy", "strategy.*"]
+include = ["pipeline", "pipeline.*", "review", "review.*", "strategy", "strategy.*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

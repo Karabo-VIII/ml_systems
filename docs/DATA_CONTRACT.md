@@ -267,6 +267,10 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `pipeline/validate.py` | In-pipeline validation gates |
 | `pipeline/validate_run.py` | Independent PASS/WARN/FAIL checks used by `mlsys validate` and the last stage of `run` |
 | `pyproject.toml` | Package metadata, dependencies, and the `mlsys` console script |
+| `review/__init__.py` | Review package: descriptions of what was available and what a strategy did with it; nothing under `strategy/` may import it |
+| `review/dissect.py` | A position path scored against the move finder's legs: participation, capture, the exposure-matched ceiling, lag, what was left, losers inside rises, the share of falls taken, the result and cost of ranges |
+| `review/horizon.py` | Horizon profile of a strategy from its round trips: typical hold against the hold that made the money, clock-time bands, the top tenth's share, winners that survived a whipsaw |
+| `review/moves.py` | Move finder (looks ahead by design): a zigzag on closes with a K x ATR(22) reversal at four clock scales, legs labelled up, down or chop by size in median ATR |
 | `scripts/install_pre_commit.sh` | Installs the pre-commit size and binary guard |
 | `scripts/pre_commit_guard.py` | Blocks large and data files from being committed |
 | `scripts/validate_run.py` | Thin wrapper that calls `pipeline.validate_run.main` |
@@ -316,6 +320,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `tests/test_rank.py` | Ranking statistics and the freeze, verdict, and report path on made-up data |
 | `tests/test_round3.py` | Round-three analysis: the combined p-value of three years, the exposure-matched measure, the three-year freeze rule, and expectancy arithmetic |
 | `tests/test_resume.py` | Interrupt/resume and status tests |
+| `tests/test_review.py` | Review package: the move finder on clean rises and falls, its ATR equals the strategy library's, vectorised move scoring equals the plain loop, the horizon profile's weighting, and no module under `strategy/` imports `review` |
 | `tests/test_rolling.py` | Rolling selector: a window equals the paper engine trading it from flat, nothing read at t depends on later bars, random tie-breaks, planted and noise universes |
 | `tests/test_rules.py` | Every declared rule: no look-ahead, direction, mirror symmetry, and indicator maths |
 | `tests/test_run.py` | Offline crypto run and idempotence tests |
