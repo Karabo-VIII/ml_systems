@@ -209,6 +209,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `config/static_sealed_2022_perm.yaml` | The sealed year, part 2: the settings grid on 2022 |
 | `config/static_xsect_v1.yaml` | Declaration of the cross-sectional ranking rule (hold the coins that rose most), 96 specs on six timeframes, written before its code and before any 2022 result was seen |
 | `config/static_xsect_v1_freeze.yaml` | The cross-sectional specs frozen for the sealed year: every one that was robust with the skill mark on 2020 and 2021 |
+| `config/static_expectancy_v1.yaml` | Declaration of the expectancy ledger: the per-trade result of every frozen strategy by year and by four market states at entry, each state fixed before the run and read causally |
 | `config/static_2020_v1_crypto_freeze.yaml` | The crypto ranking frozen on the discovery months of the 2020 static census, committed before the sealed months were read |
 | `config/strategy_static_2020_neighbours.yaml` | Robustness description written after the crypto verdict: each validated rule with its lengths 25% shorter and longer; selects nothing |
 | `config/strategy_static_2020_fx.yaml` | Declaration of the 2020 static-rule census for FX: same rules and pass marks, with the weekend-bar rule, carry accrual, and tick-count volume |
@@ -255,6 +256,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `strategy/explore.py` | Second-pass analysis: the freeze for the sealed year, the frozen book, and the generated results document `docs/STRATEGY_STATIC_V2.md` |
 | `strategy/feed.py` | Bars for the paper engine: pipeline gold (15m as the exact aggregate of 5m) and Binance public klines, with a bar-for-bar comparison of the two |
 | `strategy/indicators.py` | Indicator building blocks, each computed from past bars only |
+| `strategy/ledger.py` | Expectancy ledger: round trips of any list of specs, tagged with the market state as of the decision bar (own trend, BTC trend, breadth, volatility tercile on the previous year's breakpoints) |
 | `strategy/nulls.py` | Circular-shift test of timing skill |
 | `strategy/paper.py` | Paper trading: one stepping engine for a bar-by-bar replay of a past period and for live Binance bars; sends no order |
 | `strategy/rank.py` | Pass marks, the frozen ranking, the sealed verdict, and the results report |
@@ -283,6 +285,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `tests/test_import_fx.py` | `mlsys import-fx`: an imported hour equals the decoder's output for the same ticks, the day-file and weekend rules, kept hours, rejected day files (HistData lineage included), and the command |
 | `tests/test_inspect.py` | Inspect summaries and scoped independent validation |
 | `tests/test_fx_smoke.py` | Optional live Dukascopy smoke |
+| `tests/test_ledger.py` | Expectancy ledger: its round trips are the surface runner's, every state is read as of the decision, and volatility terciles come from the previous year only |
 | `tests/test_network_smoke.py` | Optional live Vision smoke |
 | `tests/test_paper.py` | Paper engine: accounting equals the census, no decision reads a later bar, the live loop equals the replay, exact bar aggregation |
 | `tests/test_parse_and_contract.py` | Parser and contract tests |

@@ -1,0 +1,94 @@
+# EXPECTANCY LEDGER -- what one round trip of each frozen strategy earned, by
+# year and by the state of the market when the trade was decided.
+#
+# The owner's measure is expectancy: the mean net result of a round trip. The
+# second-pass results (docs/STRATEGY_STATIC_V2.md) report wealth and timing
+# skill; this run adds the per-trade view of the same strategies.
+#
+# DESCRIPTIVE. Every year here has been read for every list here. Nothing is
+# chosen from this run; a rule that uses a state below as a filter has to be
+# declared and tested on its own (config/static_ideas_v3.yaml).
+#
+# The states are fixed here, before the run, and each is read causally.
+# Committed BEFORE its run.
+
+id: static_expectancy_v1
+declared_utc: "2026-11-26"
+owner_directive: >-
+  2026-11-26: positive expectancy is the true measure; close the gaps in the
+  strategy layer before a walkthrough.
+
+source: klines
+source_note: Venue klines, not pipeline gold, as in the second pass.
+history_start: "2020-01-01"          # as in every second-pass run, so each trade is the trade those runs scored
+state_history_start: "2019-01-01"    # daily bars only, so a 200-day average is warm early in 2020 where the coin existed
+side: long_flat
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+
+periods:
+  y2020: ["2020-01-01", "2021-01-01"]
+  y2021: ["2021-01-01", "2022-01-01"]
+  y2022: ["2022-01-15", "2023-01-01"]    # scored from 15 January, as the sealed sitting was
+
+# ---- the strategies ----------------------------------------------------------
+lists:
+  frozen_2020:    {file: config/static_sealed_2022_freeze.yaml, key: carried_frozen_2020,    specs_from: config/static_carry_v1.yaml,        chosen_on: [y2020]}
+  validated_2020: {file: config/static_sealed_2022_freeze.yaml, key: carried_validated_2020, specs_from: config/static_carry_v1.yaml,        chosen_on: [y2020]}
+  settings:       {file: config/static_sealed_2022_freeze.yaml, key: permutation_settings,   specs_from: config/static_permutations_v1.yaml, chosen_on: [y2020, y2021]}
+  layers:         {file: config/static_sealed_2022_freeze.yaml, key: permutation_layers,     specs_from: config/static_layers_v2.yaml,       chosen_on: [y2020, y2021]}
+  xsect:          {file: config/static_xsect_v1_freeze.yaml,    key: frozen,                 specs_from: config/static_xsect_v1.yaml,        chosen_on: [y2020, y2021]}
+reference:
+  all_bare: >-
+    Every textbook setting of config/strategy_static_2020.yaml at 5m, 15m,
+    30m, 1h, 2h and 4h, controls included: the population the lists were
+    drawn from, so a list's expectancy has a base rate.
+  cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+
+# ---- a trade -----------------------------------------------------------------
+trade: >-
+  A round trip: from the bar whose open fills the entry to the bar that pays
+  the exit cost. Its result is net of both costs (12 basis points a side). It
+  belongs to the period its entry bar is in. A trade still open at the end of
+  the history is left out. This is the round trip the surface runner counts.
+measures:
+  - trips, winners, win rate
+  - mean winner, mean loser, payoff (mean winner over the size of the mean loser)
+  - expectancy = mean net result per round trip, with its standard error over trips
+  - mean bars held
+caveat_on_counts: >-
+  Trips are not independent. Eighty rules on one coin enter the same moves,
+  and ten coins move largely together (about 2.4 independent). The standard
+  error over trips is therefore far too small and is reported as a floor, not
+  as a test. The tests of this tree are the shift test and the sealed year.
+
+# ---- the market state at entry ------------------------------------------------
+as_of: >-
+  A trade filled at the open of bar t was decided at the close of bar t-1.
+  Its state is the state of the last DAILY bar that had closed at or before
+  that close. Nothing later is read.
+states:
+  coin_trend:
+    rule: the coin's daily close against its own 200-day simple average
+    values: {up: close above the average, down: close at or below it, unknown: fewer than 200 daily bars}
+  btc_trend:
+    rule: the same reading on BTCUSDT
+    values: {up: BTC close above its 200-day average, down: at or below, unknown: warm-up}
+  breadth:
+    rule: the share of the ten coins whose coin_trend is up, over the coins whose reading is defined
+    values: {broad: share at least 0.5, narrow: share below 0.5, unknown: fewer than five coins defined}
+  vol:
+    rule: >-
+      The coin's 30-day realised volatility (standard deviation of daily log
+      returns), placed against the terciles of the same coin's daily values
+      over the PREVIOUS calendar year. The breakpoints of a year are fixed
+      before it starts.
+    values: {low: at or below the lower tercile, mid: between, high: above the upper tercile, unknown: fewer than 180 values in the previous year}
+state_note: >-
+  Four states, each read on its own; no cross of two states is tabulated. The
+  list was fixed before the run and none is added after seeing a table.
+
+reported:
+  - Per list, year and timeframe - trips, win rate, payoff, expectancy.
+  - Per list and timeframe - expectancy by each state value, per year and pooled over the three years.
+  - The same for the reference population.
+  - The share of trips and of summed result that fall in each state value.
