@@ -1,0 +1,256 @@
+# ENTRIES AND EXITS -- every textbook rule used as an entry only, with one
+# fixed menu of exits, read per timeframe.
+#
+# Why. Until now a rule was judged whole: in while its condition is on. A good
+# entry with a poor exit of its own then reads as a poor strategy, and the two
+# cannot be told apart. This run separates them. Each rule gives the entry
+# (the bar its condition turns on), and the trade is ended by one of seven
+# exits written down here, the same seven for every rule, coin and timeframe.
+#
+# The owner's direction (2026-11-26, relayed by the pipeline session): find
+# strategies whose value is in the entry and pair them with a fixed exit from
+# the risk layer; a diagnosis per timeframe first and per instrument second;
+# one setting for every coin, nothing tuned per coin; quick money without
+# recklessness (1% to 5% inside a day as a goal, not a floor); a losing day
+# does not make a strategy bad.
+#
+# The entry-only form, built into the spec reader (strategy/spec.py):
+#
+#   entry: edge
+#   exits: [...]                    # a time stop is mandatory
+#
+#   The condition is the rule after confirm and gates. An edge is a bar where
+#   the condition is on and was off on the bar before. Flat at an edge, the
+#   strategy enters. Once in, only the declared exits end the trade: the rule
+#   going off does not, edges inside a trade are ignored, and an edge on the
+#   bar an exit fires is not taken. Exits are read on closes and filled at
+#   the next open. An invalid bar ends the trade.
+#
+#   stop_atr(n, k) and target_atr(n, k): the level is the deciding close less
+#   or plus k times ATR(n) at that close, fixed for the life of the trade.
+#   trail_atr(n, k) is the textbook form: the highest close of the trade less
+#   k times the running ATR(n). The highest close of a trade counts from the
+#   deciding close, the same bar a stop or target level is set from.
+#
+# Committed BEFORE the code that evaluates it runs on any data, and reviewed
+# by the pipeline session before any run.
+
+id: static_exits_v1
+declared_utc: "2026-11-27"
+owner_directive: >-
+  2026-11-26: improve the exit component (a fixed exit list, scaled to the
+  instrument and the kind of strategy), and make the method that finds
+  winning and consistent strategies repeatable, on the way to backtesting and
+  production. Diagnosis per timeframe; instrument-agnostic strategies.
+
+prior_looks:
+  - Every result of docs/STRATEGY_STATIC_V2.md and docs/STRATEGY_STATIC_V3.md. The three years below are seen years for every rule here.
+  - Second pass - on the state form (an exit can only shorten a trade) a 3 ATR trailing stop and a 24-bar time stop lowered the result before costs at almost every timeframe.
+  - Ledger - rsi2_pullback at 1h with a 12-bar minimum hold had a larger average winner and a larger expectancy in 2020 and 2021 than the bare rule, and a worse 2022. That hint is one reason for this run.
+  - Ledger - average winner, loser and bars held per rule family and timeframe, and the share of days a book reached +1%, were read before this declaration.
+  - No entry-only result exists. The menu below was written before any entry-only spec was evaluated on market data.
+
+source: klines
+source_note: Venue klines, not pipeline gold.
+history_start: "2020-01-01"
+side: long_flat
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+
+periods:
+  y2020: ["2020-01-01", "2021-01-01"]
+  y2021: ["2021-01-01", "2022-01-01"]
+  y2022: ["2022-01-15", "2023-01-01"]
+  y2023: ["2023-01-15", "2024-01-01"]    # sealed: not fetched, not read by this run
+sealed_periods: [y2023]
+embargo_days: 0
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+  min_round_trips: 100
+null: all
+
+# ---- the specs ----------------------------------------------------------------
+# Every textbook setting of the census (78 rules and its two controls) and
+# twelve more coin-flip controls, at six timeframes: 92 entries x 6 = 552.
+# Each is run bare (its own exit, the baseline) and with each of the seven
+# menu items: 552 x 8 = 4,416 specs.
+specs:
+  layers:
+    base: config/strategy_static_2020.yaml
+    include_bases: true
+    extra_bases:                 # random entries at three frequencies, four seeds each
+      - {rule: coin_flip, params: {mean_hold: 6, seed: 201}}
+      - {rule: coin_flip, params: {mean_hold: 6, seed: 202}}
+      - {rule: coin_flip, params: {mean_hold: 6, seed: 203}}
+      - {rule: coin_flip, params: {mean_hold: 6, seed: 204}}
+      - {rule: coin_flip, params: {mean_hold: 24, seed: 201}}
+      - {rule: coin_flip, params: {mean_hold: 24, seed: 202}}
+      - {rule: coin_flip, params: {mean_hold: 24, seed: 203}}
+      - {rule: coin_flip, params: {mean_hold: 24, seed: 204}}
+      - {rule: coin_flip, params: {mean_hold: 96, seed: 201}}
+      - {rule: coin_flip, params: {mean_hold: 96, seed: 202}}
+      - {rule: coin_flip, params: {mean_hold: 96, seed: 203}}
+      - {rule: coin_flip, params: {mean_hold: 96, seed: 204}}
+    variants:                    # THE MENU. Lengths are bars of the strategy's own timeframe; ATR is ATR(22) on those bars.
+      time12:    {entry: edge, exits: [{kind: time_stop, bars: 12}]}
+      time48:    {entry: edge, exits: [{kind: time_stop, bars: 48}]}
+      trail3:    {entry: edge, exits: [{kind: time_stop, bars: 96}, {kind: trail_atr, n: 22, k: 3.0}]}
+      trail5:    {entry: edge, exits: [{kind: time_stop, bars: 96}, {kind: trail_atr, n: 22, k: 5.0}]}
+      pct5:      {entry: edge, exits: [{kind: time_stop, bars: 96}, {kind: trail_pct, pct: 0.05}]}
+      tp3_sl1.5: {entry: edge, exits: [{kind: time_stop, bars: 48}, {kind: target_atr, n: 22, k: 3.0}, {kind: stop_atr, n: 22, k: 1.5}]}
+      tp1.5_sl3: {entry: edge, exits: [{kind: time_stop, bars: 24}, {kind: target_atr, n: 22, k: 1.5}, {kind: stop_atr, n: 22, k: 3.0}]}
+
+menu_notes:
+  same_for_all: >-
+    Every entry gets every item. No item is chosen by rule family, timeframe
+    or coin. Which exit suits which kind of entry is therefore a result read
+    off a table, not an assumption written into the menu.
+  instrument: >-
+    The instrument enters only through its own volatility. A level of k ATR
+    is a larger percentage on a more volatile coin and on a slower timeframe.
+    No number is set per coin. pct5 is the exception, kept as the owner's own
+    example; it is not volatility-scaled and is reported as such.
+  time_items: >-
+    time12 and time48 have no price exit at all. They are the measure of the
+    entry by itself: what the market did over the 12 and the 48 bars after
+    the edge. The shift test on such a spec slides the same entries to other
+    dates of the same year, keeping their number and their clustering.
+  baseline: the bare rule, in while its condition is on (the state form), unchanged from every earlier run.
+  caps: every item ends at a time stop, so no trade is open-ended and a replay on a bounded history can agree with one pass.
+
+runners:
+  surface: python -m strategy.surface --declaration config/static_exits_v1.yaml     # cells, books, the shift test
+  trips: python -m strategy.trips --declaration config/static_exits_v1.yaml         # one row per round trip and per spec, coin and day
+
+# ---- how it is read -----------------------------------------------------------
+axis: >-
+  Timeframe is the first axis of every table and of every verdict. Rule
+  family is the second. Instrument is shown as a spread across the ten coins
+  (how many coins agree in sign), never as a per-coin choice.
+
+measures:
+  per_spec_year: >-
+    Book wealth over the ten coins, round trips, expectancy (mean net result
+    of a round trip), win rate, payoff, time in the market, the pooled shift
+    p-value, and the result before costs against holding the same coins for
+    the same time in the market.
+  horizon: >-
+    Clock time held per trip, in the bands under 2h, 2h to 24h, 1 to 7 days,
+    over 7 days. Per spec - the median hold, the hold of winners and of
+    losers, and the share of summed profit from the top tenth of trips. Hold
+    time is an outcome, known only after the trade; it is never a filter.
+  excursions: >-
+    Per trip, against the entry fill - the best and worst price reached while
+    held, and how many bars in each came (worst before best is a trade that
+    survived a whipsaw). In units of ATR(22) at the decision, pooled over the
+    ten coins.
+  overshoot: >-
+    For the stop and target items - the exit fill against the level that
+    triggered it. The level is never assumed as the fill.
+  target_touch: >-
+    For the two target items - whether a bar's high reached the target while
+    the trade was held, and when. A resting limit order would have filled
+    there; the trade here is still closed on a close. The gap between the two
+    is reported, not booked.
+  goals: >-
+    Per spec, as a book and per coin - the share of days at +1% or better,
+    of three-day windows at +2% or better and of weeks at +3% or better, each
+    with the share at the same size of loss, the mean, the same figures for
+    holding, and whether the share is stable across the three years and the
+    ten coins. A day is a UTC calendar day (a bar belongs to the day it
+    closes in; one stamped at midnight belongs to the day before). The
+    three-day and seven-day windows step one day at a time, so they
+    overlap, and each is compounded from the day results inside one year.
+    A lens. It is never a pass mark.
+  opportunity: >-
+    Per spec and move scale, from the trip rows, by review/moves.py and
+    review/dissect.py (pipeline session). The scales are zigzags on closes
+    of 15m, 1h, 4h and 1d bars with a reversal of K = 4 x ATR(22) of that
+    scale's bars. A leg is up or down when it is at least 2 x K median-ATR
+    in size, and chop otherwise. Measures - participation, capture (result
+    over move, in logs), the exposure-matched ceiling, the shifted-path
+    luck line, lag, what was left, losers inside up legs, the share of
+    down legs taken, and the result and cost of chop. Descriptive only,
+    never a mark. The move finder looks ahead by design; it lives outside
+    strategy/, and a test fails if anything under strategy/ imports it.
+
+marks:                          # the three-year rule of round three, unchanged
+  robust: >-
+    Book wealth above 1.0 in at least two of the three years, AND in 2022 the
+    result before costs above what holding the same coins made for the same
+    time in the market.
+  skill: >-
+    Fisher-combined p-value of the three yearly pooled shift tests at most
+    0.01, AND the 2022 p-value on its own at most 0.20.
+  eligible: the spec's book is eligible in all three years and its round trips over the three years are at least 100.
+
+verdicts:
+  entry_timing: >-
+    Per entry and timeframe, on each of the two time items - does it carry
+    the skill mark. This is the answer to "is there value in the entry",
+    with no exit involved.
+  entry_carries: >-
+    Per entry and timeframe - at least four of the seven menu items are
+    eligible and carry both marks, robust and skill. That is the median of
+    the menu, never its best item.
+  exit_helps: >-
+    Per rule family, timeframe and menu item, paired over the entries of the
+    family against the baseline of the same entry - in each of the three
+    years on its own, the median change in book wealth (log) is above 0, at
+    least 60% of entries improve, and the median change in the summed result
+    before costs is above 0 too. An exit that only trades less has saved
+    fees; that is reported and is not "helps".
+  controls: >-
+    The fourteen control entries per timeframe (the census coin flip and
+    weekday rule, and the twelve coin flips above) go through every verdict
+    above with the same thresholds, and the number that pass is reported
+    beside the number of real entries that pass. Each exit table also shows
+    the control entries' row, which is what that exit does to random entries
+    in these three years. If a control entry carries, the rule is too weak
+    and the real passers are not read as findings.
+  per_coin_spread: for every passing cell, the number of the ten coins whose own three-year result has the same sign.
+
+recompute_gate: >-
+  No result of this run goes to the owner until the pipeline session's
+  independent implementation, written from the words of this file and of
+  strategy/spec.py's description and not from its code, agrees on every
+  trip row - the same number of trips and the same stamps per spec and
+  coin, and net results within float32 tolerance. A disagreement is
+  resolved before any table is read.
+
+selection_rules:
+  pick_best_is_selection: >-
+    "Entry X with its best exit" is chosen after seeing seven results. If any
+    later step picks the best item per entry, the control entries get the
+    same pick-best treatment and the comparison is made after it, and the
+    chosen pair is still a hypothesis until it has been read on an unread
+    period or traded forward on paper.
+  seen_years: >-
+    All three years were seen before this run and the idea follows from what
+    was seen on them. A pass here is weak evidence.
+  candidates_for_the_unread_year: >-
+    Every (entry, timeframe, item) cell that carries both marks and whose
+    entry carries. None is picked by hand. They would be written to an
+    addendum of the 2023 freeze before that year is read; whether the year is
+    read stays the owner's decision.
+
+expected:
+  - Trend and breakout entries show timing on the time items in 2020 and 2021 and not in 2022.
+  - Mean-reversion and pullback entries show timing at 12 bars that has faded by 48.
+  - On trend entries the trailing items come out near the baseline (the rule's own exit already trails), and the two target items cut the long winners that make a trend rule's profit, so they lower it.
+  - tp1.5_sl3 gives the highest win rate on every entry and losers about twice the size of winners.
+  - pct5 almost never fires at 5m to 30m and is there the 96-bar time stop.
+  - Below 1h the items with short caps trade more than the baseline and lose more to costs.
+  - Control entries pass at the luck rate or below. The coin flips with a mean hold of 6 at 5m are random entries about every half hour, the null for anything quick.
+
+not_in_this_run:
+  - Gates at the entry. The two consensus passers and the gated frozen specs need them; they are a second declaration.
+  - A finer stop. Reading the same trade on 5m bars needs the ATR unit carried across clocks; it is a separate declaration on the 1h and 4h rules only.
+  - Levels calibrated from the excursion table (step two). It needs this run's trip rows, pools the ten coins in ATR units, uses earlier trades only, and gives the control entries the same calibration.
+  - Position sizing, pyramiding, partial exits, short entries.
+  - Other coins and 2023.
+
+multiplicity:
+  trials: 92 entries x 6 timeframes x 7 items = 3,864 entry-exit cells and 552 baselines; 552 entry verdicts; 5 families x 6 timeframes x 7 items = 210 exit verdicts
+  note: every verdict is reported, with the controls beside it; nothing is chosen from this run without the selection rules above.

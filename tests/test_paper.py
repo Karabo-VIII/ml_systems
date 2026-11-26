@@ -255,3 +255,18 @@ def test_replay_of_a_vote_and_of_a_breadth_gate_equals_one_pass():
     out = paper.replay_series(hist, specs, "time_5m", "C0", start, 300, 0.0012)
     assert out["mismatch"] == [0, 0]
     assert all(len(s.trips) > 2 for s in out["sleeves"])
+
+
+def test_replay_of_an_edge_entry_equals_one_pass_on_a_short_history():
+    bars = make_bars(n=1200, seed=5)
+    specs = [sp.from_dict({"rule": r, "params": pr, "cadence": "time_5m", "entry": "edge", "exits": ex})
+             for r, pr in (("sma_cross", {"fast": 5, "slow": 20}), ("donchian", {"entry": 20, "exit": 10}),
+                           ("rsi_revert", {"n": 14, "lo": 30.0, "hi": 70.0, "mid": 50.0}))
+             for ex in ([{"kind": "time_stop", "bars": 12}],
+                        [{"kind": "time_stop", "bars": 48}, {"kind": "trail_atr", "n": 22, "k": 3.0}],
+                        [{"kind": "time_stop", "bars": 24}, {"kind": "target_atr", "n": 22, "k": 1.5}, {"kind": "stop_atr", "n": 22, "k": 3.0}])]
+    start = int(bars["ts_ms"][499])
+    out = paper.replay_series(hist_of(bars), specs, "time_5m", "T", start, 400, 0.0012)     # each step sees 400 bars only
+    assert out["mismatch"] == [0] * len(specs)
+    assert all(len(s.trips) > 3 for s in out["sleeves"])
+    assert max(t["bars"] for s in out["sleeves"] for t in s.trips) <= 48

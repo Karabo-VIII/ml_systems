@@ -143,7 +143,7 @@ def layer_rows(decl: dict, lay: dict) -> list[dict]:
         own = list(b.to_dict().get("gates") or [])           # a base may bring gates of its own
         for vname, v in lay["variants"].items():
             d = b.to_dict()
-            for key in ("confirm", "hold", "exits"):
+            for key in ("confirm", "hold", "exits", "entry"):
                 if key in v:
                     d[key] = v[key]
             gates, keep = [], []

@@ -107,7 +107,7 @@ def ref_hold(on, min_hold, cooldown):
 
 def ref_exits(on, bars, exits):
     close = bars["close"]
-    atrs = {e["n"]: ind.atr(bars["high"], bars["low"], close, e["n"]) for e in exits if e["kind"] == "trail_atr"}
+    atrs = {e["n"]: ind.atr(bars["high"], bars["low"], close, e["n"]) for e in exits if "n" in e}
     pos = np.zeros(on.size, dtype=bool)
     in_run = stopped = False
     start, hwm = 0, 0.0
@@ -131,6 +131,12 @@ def ref_exits(on, bars, exits):
                 stopped |= bool(close[t] <= close[start] * (1.0 - e["pct"]))
             elif k == "take_profit":
                 stopped |= bool(close[t] >= close[start] * (1.0 + e["pct"]))
+            elif k == "stop_atr":
+                a = atrs[e["n"]][start]
+                stopped |= bool(np.isfinite(a) and close[t] <= close[start] - e["k"] * a)
+            elif k == "target_atr":
+                a = atrs[e["n"]][start]
+                stopped |= bool(np.isfinite(a) and close[t] >= close[start] + e["k"] * a)
         pos[t] = not stopped
     return pos
 
@@ -145,10 +151,133 @@ def test_hold_and_exits_equal_plain_loops():
         assert np.array_equal(sp.apply_hold(on, mh, cd), ref_hold(on, mh, cd)), (trial, mh, cd)
         menu = [{"kind": "time_stop", "bars": int(rng.integers(1, 20))}, {"kind": "trail_pct", "pct": 0.004},
                 {"kind": "trail_atr", "n": 14, "k": 1.5}, {"kind": "stop_loss", "pct": 0.005},
-                {"kind": "take_profit", "pct": 0.006}]
-        exits = tuple(e for e, keep in zip(menu, rng.random(5) < 0.5) if keep)
+                {"kind": "take_profit", "pct": 0.006}, {"kind": "stop_atr", "n": 10, "k": 1.0},
+                {"kind": "target_atr", "n": 14, "k": 1.2}]
+        exits = tuple(e for e, keep in zip(menu, rng.random(7) < 0.5) if keep)
         got, _ = sp.apply_exits(on, bars, exits)
         assert np.array_equal(got, ref_exits(on, bars, exits)), (trial, exits)
+
+
+def ref_edge(on, ok, bars, exits, rearm):
+    """Entry-only trades, one bar at a time: flat at an edge, enter; in a
+    trade, only an exit or an invalid bar ends it."""
+    close = bars["close"]
+    atrs = {e["n"]: ind.atr(bars["high"], bars["low"], close, e["n"]) for e in exits if "n" in e}
+    live = ok.copy()
+    for a in atrs.values():
+        live &= np.isfinite(a)
+    pos = np.zeros(on.size, dtype=bool)
+    in_trade, start, hwm = False, 0, 0.0
+    for t in range(on.size):
+        if in_trade:
+            hwm = max(hwm, close[t])
+            out = not live[t]
+            for e in exits:
+                k = e["kind"]
+                if k == "time_stop":
+                    out |= (t - start) >= e["bars"]
+                elif k == "trail_pct":
+                    out |= bool(close[t] <= hwm * (1.0 - e["pct"]))
+                elif k == "trail_atr":
+                    out |= bool(close[t] < hwm - e["k"] * atrs[e["n"]][t])
+                elif k == "stop_loss":
+                    out |= bool(close[t] <= close[start] * (1.0 - e["pct"]))
+                elif k == "take_profit":
+                    out |= bool(close[t] >= close[start] * (1.0 + e["pct"]))
+                elif k == "stop_atr":
+                    out |= bool(close[t] <= close[start] - e["k"] * atrs[e["n"]][start])
+                elif k == "target_atr":
+                    out |= bool(close[t] >= close[start] + e["k"] * atrs[e["n"]][start])
+            if out:
+                in_trade = False                      # and an edge on this bar is not taken
+            else:
+                pos[t] = True
+            continue
+        if t >= rearm and on[t] and not on[t - rearm:t].any() and live[t]:
+            in_trade, start, hwm = True, t, close[t]
+            pos[t] = True
+    return pos
+
+
+def test_edge_entry_equals_a_plain_loop():
+    bars = make_bars(n=1500, seed=21)
+    rng = np.random.default_rng(9)
+    lengths = []
+    for trial in range(40):
+        on = np.repeat(rng.random(500) < rng.uniform(0.1, 0.6), rng.integers(1, 7, 500))[:1500]
+        on = np.r_[on, np.zeros(1500 - on.size, dtype=bool)]
+        ok = np.ones(1500, dtype=bool)
+        ok[:30] = False
+        ok[rng.integers(0, 1500, int(rng.integers(0, 6)))] = False          # a few invalid bars inside the history
+        on = on & ok
+        menu = [{"kind": "trail_pct", "pct": 0.004}, {"kind": "trail_atr", "n": 14, "k": 1.5}, {"kind": "stop_loss", "pct": 0.005},
+                {"kind": "take_profit", "pct": 0.006}, {"kind": "stop_atr", "n": 10, "k": 1.0}, {"kind": "target_atr", "n": 14, "k": 1.2}]
+        exits = ({"kind": "time_stop", "bars": int(rng.integers(1, 40))},) + tuple(e for e, keep in zip(menu, rng.random(6) < 0.4) if keep)
+        rearm = int(rng.integers(1, 5))
+        got, good = sp.apply_edge(on, ok, bars, exits, rearm)
+        want = ref_edge(on, ok, bars, exits, rearm)
+        assert np.array_equal(got, want), (trial, exits, rearm)
+        runs = np.diff(np.flatnonzero(np.diff(np.r_[False, got, False].astype(np.int8))))[0::2]
+        assert runs.size and runs.max() <= exits[0]["bars"]                 # no trade outlasts the time stop
+        lengths.append(int(runs.max()))
+    assert max(lengths) > 10
+    # the trade outlives its condition: somewhere the position is on while the rule is off
+    on = np.zeros(200, dtype=bool)
+    on[[50, 51, 120]] = True
+    got, _ = sp.apply_edge(on, np.ones(200, dtype=bool), make_bars(n=200, seed=2), ({"kind": "time_stop", "bars": 10},), 1)
+    assert np.flatnonzero(got).tolist() == list(range(50, 60)) + list(range(120, 130))
+    e = sp.edges(np.array([1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1], dtype=bool), 2)
+    assert np.flatnonzero(e).tolist() == [6, 10]                            # bar 0 and bar 2 are not edges at rearm 2
+
+
+EDGE = """
+rule: sma_cross
+params: {fast: 5, slow: 20}
+cadence: time_5m
+gates:
+  - {rule: price_sma, params: {n: 10}, cadence: time_15m}
+entry: {kind: edge, rearm: 2}
+exits:
+  - {kind: time_stop, bars: 24}
+  - {kind: target_atr, n: 14, k: 3.0}
+  - {kind: stop_atr, n: 14, k: 1.5}
+"""
+
+
+def test_an_edge_spec_names_itself_never_reads_ahead_and_a_short_history_agrees():
+    d = yaml.safe_load(EDGE)
+    s = sp.from_dict(d)
+    assert sp.from_dict(s.to_dict()) == s and s.layered
+    assert s.id == ("sma_cross(5,20)|time_5m|gate[price_sma(10)@15m]|entry[edge,rearm(2)]|exit[time_stop(24)]|"
+                    "exit[target_atr(14,3)]|exit[stop_atr(14,1.5)]")
+    plain = sp.from_dict({**d, "entry": "edge"})
+    assert plain.to_dict()["entry"] == "edge" and "|entry[edge]|" in plain.id and plain.id != s.id
+    for bad in ({**d, "exits": [{"kind": "stop_atr", "n": 14, "k": 1.5}]},              # no time stop
+                {**d, "hold": {"min_hold": 3}},
+                {**d, "entry": "sometimes"},
+                {**d, "entry": {"kind": "state", "rearm": 2}},
+                {**d, "entry": {"kind": "edge", "rearm": 0}},
+                {**d, "side": "long_short"}):
+        with pytest.raises((KeyError, ValueError)):
+            sp.from_dict(bad)
+    w = world(n=1500)
+    base = w[("T", "time_5m")]
+    full, valid = sp.evaluate(s, "T", getter(w))
+    state_form, _ = sp.evaluate(sp.from_dict({k: v for k, v in d.items() if k not in ("entry", "exits")}), "T", getter(w))
+    assert full.sum() > 50 and ((full > 0) & (state_form == 0)).any()                   # held after the condition went off
+    rng = np.random.default_rng(0)
+    differ = 0
+    for t in rng.integers(500, 1499, 60):
+        now = base["ts_ms"][t]
+
+        def upto(inst, cad, keep=0):
+            b = w[(inst, cad)]
+            hi = int(np.searchsorted(b["ts_ms"], now, side="right"))
+            return {c: v[(max(0, hi - keep) if keep else 0): hi] for c, v in b.items()}
+
+        assert sp.reading(s, "T", upto) == full[t]                                      # later bars removed
+        differ += int(sp.reading(s, "T", lambda i, c: upto(i, c, 400)) != full[t])      # only the last 400 bars kept
+    assert differ == 0
 
 
 def test_a_layered_spec_never_reads_ahead_and_survives_a_short_history():

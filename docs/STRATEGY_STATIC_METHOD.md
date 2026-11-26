@@ -270,6 +270,25 @@ python -m strategy.round3 freeze
 python -m strategy.round3 report
 ```
 
+## Entries and exits
+
+Until round three a rule was judged whole: in while its condition is on. The entry and exit study separates the two. A spec with `entry: edge` enters on the bar the rule's condition turns on and is ended only by declared exits. Every textbook rule, and fourteen no-skill control entries, is run with its own exit (the baseline) and with the same seven fixed exits: two that are a time stop only (12 and 48 bars), three trailing stops (3 and 5 ATR, and 5%), and two target-and-stop brackets (3 against 1.5 ATR, and 1.5 against 3 ATR). Levels are in units of ATR(22) on the strategy's own bars, so they scale with the coin and the timeframe, and no number is set per coin.
+
+How it is read, all fixed in `config/static_exits_v1.yaml` before the run:
+
+- **Timeframe first.** Every table and verdict is per timeframe, then per rule family. The ten coins appear as a spread, not as a choice.
+- **Entry timing.** The two time-stop items have no price exit. The shift test on them slides the same entries to other dates of the same year, so it asks whether the entry has value with no exit involved.
+- **An entry carries** when at least four of its seven items pass the three-year rule: the median of the menu, never the best item.
+- **An exit helps a family** when, paired against each entry's own exit, it improves the median entry in each of the three years, for at least 60% of entries, before costs as well as after.
+- **Controls** go through every verdict. Picking the best exit per entry is a selection step: the controls get the same pick, and the pair stays a hypothesis until an unread period or forward paper trading.
+
+The trip table (`strategy/trips.py`) keeps one row per round trip and one per spec, coin and day for the same specs. From it come the horizon view (clock time held), the excursions in ATR units, the overshoot of fills past a stop or target level, whether a target was touched inside a bar, and the share of days, three-day windows and weeks that reached a return goal. Those are descriptions; none is a pass mark.
+
+```bash
+python -m strategy.surface --declaration config/static_exits_v1.yaml
+python -m strategy.trips --declaration config/static_exits_v1.yaml
+```
+
 ## Files
 
 | File | Role |
@@ -292,3 +311,4 @@ python -m strategy.round3 report
 | `strategy/round3.py` | Round-three analysis, the freeze for 2023 and the third results document |
 | `config/static_sealed_2023_*.yaml` | The year held back: the freeze and the declared, unrun parts of its one read |
 | `strategy/orders.py` | The order plan between a paper book and an account |
+| `strategy/trips.py`, `config/static_exits_v1.yaml` | The trip table, and the declaration of the entry and exit study |

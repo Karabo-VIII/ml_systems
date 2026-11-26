@@ -227,6 +227,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `config/static_xsect_v1.yaml` | Declaration of the cross-sectional ranking rule (hold the coins that rose most), 96 specs on six timeframes, written before its code and before any 2022 result was seen |
 | `config/static_xsect_v1_freeze.yaml` | The cross-sectional specs frozen for the sealed year: every one that was robust with the skill mark on 2020 and 2021 |
 | `config/static_clock_v1.yaml` | Declaration of the clock study: the 1h, 2h and 4h rules read at equal clock-time lookback on faster bars, bare and with a one-slow-bar hold twin, to separate a faster decision clock from a shorter lookback |
+| `config/static_exits_v1.yaml` | Declaration of the entry and exit study: every textbook rule and fourteen controls used as an entry only, each with the same seven fixed exits and its own exit as the baseline, read per timeframe on three seen years |
 | `config/static_expectancy_v1.yaml` | Declaration of the expectancy ledger: the per-trade result of every frozen strategy by year and by four market states at entry, each state fixed before the run and read causally |
 | `config/static_2020_v1_crypto_freeze.yaml` | The crypto ranking frozen on the discovery months of the 2020 static census, committed before the sealed months were read |
 | `config/strategy_static_2020_neighbours.yaml` | Robustness description written after the crypto verdict: each validated rule with its lengths 25% shorter and longer; selects nothing |
@@ -284,8 +285,9 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `strategy/round3.py` | Round-three analysis: the expectancy tables, the consensus, clock and gate comparisons on three years, the three-year freeze rule, the freeze and declarations for 2023, and the generated results document `docs/STRATEGY_STATIC_V3.md` |
 | `strategy/rules.py` | The static rule library: one function per naive indicator rule |
 | `strategy/signals.py` | The first three strategy functions |
-| `strategy/spec.py` | Strategy spec v1: one declarative form (rule, settings, timeframe, gates, hold, exits) and the one reader the census, replay and live loop share |
+| `strategy/spec.py` | Strategy spec v1: one declarative form (rule, settings, timeframe, gates, hold, exits, and an entry-only mode where the rule gives the entry and declared exits end the trade) and the one reader the census, replay and live loop share |
 | `strategy/surface.py` | Evaluator of specs over declared periods of a multi-year history, with sealed periods and the shift test |
+| `strategy/trips.py` | Trip table: one row per round trip (fills, result, best and worst excursion and when each came, ATR at the decision, whether a target was touched inside a bar) and one row per spec, coin and day, for every spec of a surface declaration; reads no sealed period |
 | `tests/conftest.py` | Shared pytest fixtures |
 | `tests/fixtures.py` | Offline fixture builders |
 | `tests/test_artifacts.py` | Asserts every tracked file outside the archive is in this registry |
@@ -317,7 +319,8 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `tests/test_rolling.py` | Rolling selector: a window equals the paper engine trading it from flat, nothing read at t depends on later bars, random tie-breaks, planted and noise universes |
 | `tests/test_rules.py` | Every declared rule: no look-ahead, direction, mirror symmetry, and indicator maths |
 | `tests/test_run.py` | Offline crypto run and idempotence tests |
-| `tests/test_spec.py` | Strategy spec: round trip and naming, a bare spec equals the census rule, gates read closed bars only, hold and exits equal plain loops |
+| `tests/test_spec.py` | Strategy spec: round trip and naming, a bare spec equals the census rule, gates read closed bars only, hold, exits and entry-only trades equal plain loops |
+| `tests/test_trips.py` | Trip table: its trips are the surface runner's trips, excursions and the target touch equal a plain loop, days compound to the scored wealth, nothing outside the declared periods |
 | `tests/test_validate_run.py` | Tests for `scripts/validate_run.py` |
 <!-- end:tracked-files -->
 

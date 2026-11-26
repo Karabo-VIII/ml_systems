@@ -23,7 +23,8 @@ A book is a yaml file: the instruments, the side, and the strategies. Each strat
 - **`confirm`**: the rule must have been on for that many bars in a row.
 - **`gates`**: other rules that must also be on. A gate can read the same bars, a higher timeframe, or another coin (for example BTC above its 50-day average). It uses the last gate bar that closed at or before the decision.
 - **`hold`**: a minimum number of bars in a trade, and a wait after an exit.
-- **`exits`**: `time_stop`, `trail_pct`, `trail_atr`, `stop_loss`, `take_profit`. An exit ends a trade early; the strategy then stays out until its condition has gone off and come back on. Exits are judged on closes and filled at the next open.
+- **`exits`**: `time_stop`, `trail_pct`, `trail_atr`, `stop_loss`, `take_profit`, and `stop_atr` and `target_atr` (a level set at the deciding close, so many ATR below or above it). An exit ends a trade early; the strategy then stays out until its condition has gone off and come back on. Exits are judged on closes and filled at the next open.
+- **`entry: edge`**: the rule gives the entry only. The strategy enters on the bar its condition turns on and stays in until one of the declared exits, whatever the rule does meanwhile. A `time_stop` is mandatory so every trade ends. Signals that arrive during a trade are ignored, and `hold` cannot be combined with it. Example: `entry: edge` with `exits: [{kind: time_stop, bars: 48}, {kind: target_atr, n: 22, k: 3.0}, {kind: stop_atr, n: 22, k: 1.5}]`.
 
 Three rules are built into the spec reader because they read more than one rule or more than one coin:
 
@@ -157,7 +158,7 @@ In `tests/test_paper.py`:
 - **Accounting.** A sleeve's wealth and costs equal the census accounting on the same positions, long-or-cash and long-short. Its round trips compound to its wealth, and every fill is at a bar's open.
 - **No look-ahead.** Removing later bars changes no earlier decision or trade. A planted rule that reads the next bar is caught by the replay.
 - **Live equals replay.** Ticks on a made-up feed, some of them missed, end in the same positions, round trips and wealth as a replay of the same bars. This includes a spec with a gate on another timeframe and a trailing stop.
-- **Specs.** In `tests/test_spec.py`: a spec survives a round trip through yaml; a bare spec gives exactly the census rule; a gate never reads a bar that has not closed; hold rules and exits equal plain bar-by-bar loops; and a layered spec gives the same reading from a short history as from the full one.
+- **Specs.** In `tests/test_spec.py`: a spec survives a round trip through yaml; a bare spec gives exactly the census rule; a gate never reads a bar that has not closed; hold rules, exits and entry-only trades equal plain bar-by-bar loops; and a layered spec gives the same reading from a short history as from the full one.
 - **Aggregation.** A 15-minute bar built from 5-minute bars is the exact coarser bar, with missing bars and a missing bucket.
 
 On real data, the walkthrough book `config/paper_walkthrough_2020.yaml` (every census rule on 5m, 15m, 30m, 1h, 2h and 4h; the slice drawn from the hash of the committed file: 30 August to 13 September 2020):
@@ -182,5 +183,6 @@ The walkthrough is a demonstration of mechanics on two falling weeks. It is not 
 ## Known limits
 
 - **Exact ties.** A rule that compares two values with `>` can land on either side when they are equal to the last digit. The replay found 4 such decisions per million. A live run and a backtest can therefore differ on such a bar.
+- **Entry-only specs and a short history.** With `entry: edge`, whether a signal is taken depends on the trade before it. The engine re-reads a bounded history at every step and keeps no trade state, so in principle a step can disagree with one pass until both are flat on the same bar. The time stop bounds every trade, the tests find no such bar, and the replay counts any that occur.
 - **Crypto only.** FX has no live feed here, and the FX accounting (weekend bars, carry) lives in the census.
 - **One unit per sleeve.** No sizing, no stop outside the rule, no netting across sleeves.

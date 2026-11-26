@@ -36,6 +36,26 @@ Gates, hold and exits need ``side: long_flat``. A bare spec (rule, params,
 cadence) is exactly a census strategy and keeps the census id
 ``label|cadence``.
 
+A spec can also use its rule for the entry only and leave the trade to the
+declared exits:
+
+    entry: edge                     # or {kind: edge, rearm: 3}
+    exits:
+      - {kind: target_atr, n: 22, k: 3.0}
+      - {kind: stop_atr, n: 22, k: 1.5}
+      - {kind: time_stop, bars: 48}     # a time stop is mandatory
+
+The condition is the rule after ``confirm`` and the gates, as above. An
+*edge* is a bar where the condition is on and was off on each of the
+``rearm`` bars before it (default 1); the first ``rearm`` bars of a history
+are never an edge. Flat at an edge, the strategy enters. Once in, only the
+exits end the trade: the rule going off does not, edges inside a trade are
+ignored, and an edge on the bar an exit fires is not taken. An invalid bar
+ends the trade. ``hold`` cannot be combined with it. Which edges are taken
+depends on the trades before them, so a reading on a short history can differ
+from one pass until both are flat on the same bar; the time stop bounds each
+trade and the replay counts every bar that differs.
+
 One rule is not a chart rule and is built in here, because it reads several
 coins at once:
 
@@ -106,7 +126,10 @@ EXIT_KINDS = {
     "trail_atr": ("n", "k"),         # close below the trade's highest close less k x ATR(n)
     "stop_loss": ("pct",),           # close at or below the trade's first close less pct
     "take_profit": ("pct",),         # close at or above the trade's first close plus pct
+    "stop_atr": ("n", "k"),          # close at or below the trade's first close less k x ATR(n) at that close
+    "target_atr": ("n", "k"),        # close at or above the trade's first close plus k x ATR(n) at that close
 }
+STATE, EDGE = "state", "edge"        # entry modes: in while the condition is on / in from an edge to a declared exit
 _SHORT = {"time_1m": "1m", "time_5m": "5m", "time_15m": "15m", "time_30m": "30m", "time_1h": "1h", "time_2h": "2h",
           "time_4h": "4h", "time_6h": "6h", "time_8h": "8h", "time_1d": "1d"}
 
@@ -171,6 +194,8 @@ class Spec:
     exits: tuple = ()
     universe: tuple = ()
     members: tuple = ()
+    entry: str = STATE
+    rearm: int = 1
 
     @property
     def label(self) -> str:
@@ -178,7 +203,7 @@ class Spec:
 
     @property
     def layered(self) -> bool:
-        return bool(self.confirm > 1 or self.gates or self.hold or self.exits)
+        return bool(self.confirm > 1 or self.gates or self.hold or self.exits or self.entry == EDGE)
 
     @property
     def id(self) -> str:
@@ -195,6 +220,8 @@ class Spec:
             parts.append(f"confirm({self.confirm})")
         parts += [g.tag for g in self.gates]
         parts += [f"{k}({_fmt(v)})" for k, v in self.hold.items()]
+        if self.entry == EDGE:
+            parts.append("entry[edge]" if self.rearm == 1 else f"entry[edge,rearm({self.rearm})]")
         parts += [f"exit[{e['kind']}({','.join(_fmt(e[a]) for a in EXIT_KINDS[e['kind']])})]" for e in self.exits]
         return "|".join(parts)
 
@@ -243,6 +270,8 @@ class Spec:
                            **({"universe": list(g.universe)} if g.universe else {})} for g in self.gates]
         if self.hold:
             d["hold"] = dict(self.hold)
+        if self.entry == EDGE:
+            d["entry"] = EDGE if self.rearm == 1 else {"kind": EDGE, "rearm": self.rearm}
         if self.exits:
             d["exits"] = [dict(e) for e in self.exits]
         return d
@@ -250,7 +279,7 @@ class Spec:
 
 def from_dict(d: dict, side: str | None = None) -> Spec:
     """Read and check one spec. ``side`` is the book's default."""
-    known = {"rule", "params", "cadence", "side", "confirm", "gates", "hold", "exits", "universe", "members"}
+    known = {"rule", "params", "cadence", "side", "confirm", "gates", "hold", "exits", "universe", "members", "entry"}
     extra = set(d) - known
     if extra:
         raise KeyError(f"unknown spec keys {sorted(extra)}")
@@ -303,12 +332,26 @@ def from_dict(d: dict, side: str | None = None) -> Spec:
     hold = dict(d.get("hold") or {})
     if set(hold) - {"min_hold", "cooldown"}:
         raise KeyError("hold takes min_hold and cooldown")
+    en = d.get("entry") or STATE
+    if isinstance(en, dict):
+        if set(en) - {"kind", "rearm"}:
+            raise KeyError("entry takes kind and rearm")
+        entry, rearm = en.get("kind", EDGE), int(en.get("rearm", 1))
+    else:
+        entry, rearm = str(en), 1
+    if entry not in (STATE, EDGE) or rearm < 1 or (entry == STATE and rearm != 1):
+        raise ValueError("entry is 'state' or 'edge'; rearm is a whole number of bars, at least 1, and goes with edge")
     spec = Spec(d["rule"], dict(d.get("params") or {}), d["cadence"], d.get("side") or side or "long_flat",
-                int(d.get("confirm") or 1), tuple(gates), hold, tuple(exits), universe, members)
+                int(d.get("confirm") or 1), tuple(gates), hold, tuple(exits), universe, members, entry, rearm)
     if spec.side not in ("long_flat", "long_short"):
         raise ValueError("side must be long_flat or long_short")
     if (spec.layered or spec.rule == VOTE) and spec.side != "long_flat":
-        raise ValueError("confirm, gates, hold, exits and vote need side: long_flat")
+        raise ValueError("confirm, gates, hold, exits, entry: edge and vote need side: long_flat")
+    if entry == EDGE:
+        if hold:
+            raise ValueError("entry: edge cannot be combined with hold")
+        if not any(e["kind"] == "time_stop" and int(e["bars"]) >= 1 for e in exits):
+            raise ValueError("entry: edge needs a time_stop exit, so that every trade ends")
     return spec
 
 
@@ -413,9 +456,78 @@ def apply_exits(on: np.ndarray, bars: Bars, exits: tuple) -> tuple[np.ndarray, n
             hit |= close <= close[start] * (1.0 - float(e["pct"]))
         elif kind == "take_profit":
             hit |= close >= close[start] * (1.0 + float(e["pct"]))
+        elif kind in ("stop_atr", "target_atr"):
+            a = ind.atr(bars["high"], bars["low"], close, int(e["n"]))
+            ok &= np.isfinite(a)
+            step = float(e["k"]) * np.where(np.isfinite(a), a, 0.0)[start]      # ATR at the trade's first close
+            hit |= np.isfinite(a[start]) & ((close <= close[start] - step) if kind == "stop_atr" else (close >= close[start] + step))
     hit &= on
     done = _seg_cummax(hit.astype(np.float64), start) > 0          # once out, out for the rest of the run
     return on & ~done, ok
+
+
+def edges(on: np.ndarray, rearm: int = 1) -> np.ndarray:
+    """Bars where ``on`` is True and was False on each of the ``rearm`` bars
+    before. The first ``rearm`` bars are never an edge: what came before them
+    is not known."""
+    idx = np.arange(on.size)
+    last_on = np.maximum.accumulate(np.where(on, idx, -1))         # the last on bar at or before each bar
+    before = np.r_[-1, last_on[:-1]]                                # the last on bar before each bar
+    return on & (idx - before > rearm) & (idx >= rearm)
+
+
+def apply_edge(on: np.ndarray, ok: np.ndarray, bars: Bars, exits: tuple, rearm: int = 1) -> tuple[np.ndarray, np.ndarray]:
+    """Entry-only trades: in from an edge of ``on`` until the first declared
+    exit, whatever ``on`` does meanwhile. Returns (position, ok) like
+    ``apply_exits``. One step per trade, in time order, because whether an
+    edge is taken depends on the trade before it."""
+    n = on.size
+    close = bars["close"]
+    good = np.ones(n, dtype=bool)
+    atr: dict[int, np.ndarray] = {}
+    for e in exits:
+        if "n" in e and int(e["n"]) not in atr:
+            atr[int(e["n"])] = ind.atr(bars["high"], bars["low"], close, int(e["n"]))
+            good &= np.isfinite(atr[int(e["n"])])
+    live = ok & good
+    cap = min(int(e["bars"]) for e in exits if e["kind"] == "time_stop")
+    pos = np.zeros(n, dtype=bool)
+    cand = np.flatnonzero(edges(on, rearm) & live)
+    i = 0
+    while i < cand.size:
+        s = int(cand[i])
+        hi = min(s + cap, n - 1)
+        c = close[s:hi + 1]
+        hit = ~live[s:hi + 1]                                       # an invalid bar ends the trade
+        if s + cap <= n - 1:
+            hit[cap] = True                                         # the time stop
+        hwm = None
+        for e in exits:
+            kind = e["kind"]
+            if kind == "time_stop":
+                continue
+            if kind in ("trail_pct", "trail_atr") and hwm is None:
+                hwm = np.maximum.accumulate(c)
+            if kind == "trail_pct":
+                hit |= c <= hwm * (1.0 - float(e["pct"]))
+            elif kind == "trail_atr":
+                hit |= c < hwm - float(e["k"]) * atr[int(e["n"])][s:hi + 1]
+            elif kind == "stop_loss":
+                hit |= c <= c[0] * (1.0 - float(e["pct"]))
+            elif kind == "take_profit":
+                hit |= c >= c[0] * (1.0 + float(e["pct"]))
+            elif kind == "stop_atr":
+                hit |= c <= c[0] - float(e["k"]) * atr[int(e["n"])][s]
+            elif kind == "target_atr":
+                hit |= c >= c[0] + float(e["k"]) * atr[int(e["n"])][s]
+        hit[0] = False                                              # nothing ends a trade on the bar that decides it
+        if not hit.any():
+            pos[s:] = True                                          # still open at the end of the history
+            break
+        j = s + int(np.argmax(hit))
+        pos[s:j] = True
+        i = int(np.searchsorted(cand, j, side="right"))             # the next edge after the exit bar
+    return pos, good
 
 
 # --------------------------------------------------------------------------
@@ -544,7 +656,10 @@ def evaluate(spec: Spec, instrument: str, get: Getter) -> tuple[np.ndarray, np.n
     on &= ok
     if spec.hold:
         on = apply_hold(on, int(spec.hold.get("min_hold", 0)), int(spec.hold.get("cooldown", 0)))
-    pos, ex_ok = apply_exits(on, bars, spec.exits)
+    if spec.entry == EDGE:
+        pos, ex_ok = apply_edge(on, ok, bars, spec.exits, spec.rearm)
+    else:
+        pos, ex_ok = apply_exits(on, bars, spec.exits)
     ok &= ex_ok
     pos &= ok
     return pos.astype(np.int8), ok
