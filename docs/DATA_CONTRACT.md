@@ -207,6 +207,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `config/static_sealed_2022_freeze.yaml` | The lists fixed for the sealed year from 2020 and 2021 numbers only: the carried 2020 ranking, the plateau settings, the layered cells, and the cells whose timing paid the fee |
 | `config/static_sealed_2022_layers.yaml` | The sealed year, part 3: every spec of the layers declaration on 2022 |
 | `config/static_sealed_2022_perm.yaml` | The sealed year, part 2: the settings grid on 2022 |
+| `config/static_state_slow_v1.yaml` | Declaration of the slow market-state switches (BTC, the coin itself, and breadth against a 200-day average): written after the expectancy ledger showed BTC was below its 200-day average through all of scored 2022, so described on 2020-2022 with no verdict and frozen as a hypothesis for 2023 |
 | `config/static_state_v1.yaml` | Declaration of the market-state gates: breadth (share of the ten coins above their own average) judged like every gate, with the own-average gate as reference and the composite that isolates what breadth adds |
 | `config/static_state_xs_v1.yaml` | Declaration of the cross-sectional ranking rule behind the own-average and breadth gates, on the 96 ranking specs |
 | `config/static_vote_v1.yaml` | Declaration of the consensus rule: one position per coin from the share of a whole rule family that is long, with an enter/exit band, a coin-flip consensus as control, and the three-year freeze rule |

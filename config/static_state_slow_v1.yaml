@@ -1,0 +1,104 @@
+# SLOW MARKET-STATE GATES -- the 200-DAY average as an on/off switch.
+#
+# Why, and what was already seen. The expectancy ledger
+# (config/static_expectancy_v1.yaml) tagged every round trip with the state
+# of the market at entry. Its tables were read before this file was written,
+# and they showed:
+#
+#   - BTC closed below its 200-day average on every day of the scored part of
+#     2022 (15 January on). Every round trip of 2022, the losing year, was
+#     taken in that state.
+#   - Inside 2020 and inside 2021 the same state did NOT separate good trades
+#     from bad ones: round trips taken with BTC below its 200-day average
+#     still made money in those years (+86 and +63 basis points a trip for the
+#     frozen layered list at 1h to 4h).
+#
+# So a "trade only while BTC is above its 200-day average" switch would have
+# sat out 2022 and given up some of 2020 and 2021. That is the classic slow
+# trend filter, and here it is constructed AFTER seeing that it avoids the one
+# falling year in the data. On these three years it proves nothing: a switch
+# that flips a handful of times has a handful of independent decisions, and
+# one bear market is one observation.
+#
+# What this run is for. (1) To put numbers on the trade: what the switch
+# costs in the rising years, what it saves in 2022, how often it flips.
+# (2) To fix the gated strategies BEFORE 2023 is read, so that 2023 is a
+# first clean look at them. It is not a test that can pass on 2020-2022.
+#
+# Committed BEFORE its run.
+
+id: static_state_slow_v1
+declared_utc: "2026-11-26"
+owner_directive: >-
+  2026-11-26: a rule-based approach with positive expectancy; close gaps and
+  bring new ideas to the strategy layer before a walkthrough.
+
+prior_looks:
+  - The expectancy ledger's tables by market state (see above). This declaration exists because of them.
+  - Every result of docs/STRATEGY_STATIC_V2.md, 2022 included. There the BTC gate on a 50-DAY average cut exposure with no timing value in 2022; the 200-day form was not run.
+  - Old record - a BTC trend gate lifted plain holding as much as it lifted rules (market timing, not a better rule), and a BTC-gated daily channel rule was the old project's promoted book.
+  - General knowledge, not data read here - BTC rose through 2023. A long-or-cash list is expected to make money in 2023 whatever its gate; profit there will not be the mark.
+
+source: klines
+source_note: Venue klines, not pipeline gold.
+history_start: "2019-01-01"       # one year earlier than the other runs, so a 200-day average is defined from the first day of 2020 where the coin existed
+history_note: 2019 is before every period ever scored in this tree; it is read here only to warm up the daily averages (and, as a side effect, the rules).
+side: long_flat
+instruments: &u10 [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+cadences: [time_5m, time_15m, time_30m, time_1h, time_2h, time_4h]
+
+periods:
+  y2020: ["2020-01-01", "2021-01-01"]
+  y2021: ["2021-01-01", "2022-01-01"]
+  y2022: ["2022-01-15", "2023-01-01"]
+  y2023: ["2023-01-15", "2024-01-01"]    # sealed: not fetched, not read by this run
+sealed_periods: [y2023]
+embargo_days: 0
+eligibility:
+  min_scored_bars_frac: 0.5
+  min_instruments: 5
+  min_round_trips: 100
+null: all
+
+specs:
+  layers:
+    base: config/strategy_static_2020.yaml
+    include_bases: true
+    skip_rules: [coin_flip, dow_weekday]
+    extra_bases: [{rule: hold, params: {}}]     # buy and hold behind each switch: the switch as plain market timing
+    warm_base: true
+    placebo_roll: 0.5
+    placebo_within_periods: true
+    variants:
+      btc200d:     {gates: [{rule: price_sma, params: {n: 200}, cadence: time_1d, instrument: BTCUSDT}]}
+      self200d:    {gates: [{rule: price_sma, params: {n: 200}, cadence: time_1d}]}
+      breadth200d: {gates: [{rule: breadth, params: {n: 200, share: 0.5}, cadence: time_1d, universe: *u10}]}
+
+reading:
+  no_verdict_on_these_years: >-
+    The timing value (variant minus its in-year placebo) is reported as for
+    every gate, but it cannot carry a verdict here. Where a switch is off for
+    a whole year its placebo is off for the whole year too and the timing
+    value is zero by construction; where it flips two or three times in a
+    year, moving the path by half a year is one alternative, not a
+    distribution. No "helps" mark is given.
+  reported:
+    - Per switch and timeframe, per year - the median over rules of book wealth for the rule alone, behind the switch, and for its placebo; drawdown; time in the market.
+    - The switch on buy and hold - the same numbers for plain exposure.
+    - How many times each switch flipped in each year, and the share of days it was on.
+    - What the switch gave up in 2020 and 2021 (the trades it blocked that made money) beside what it saved in 2022.
+frozen_for_2023: >-
+  Each of the three switches applied to each of the 56 frozen textbook
+  settings (config/static_sealed_2022_freeze.yaml, fixed before 2022 was
+  read), if the gated cell is eligible. All of them go to the sealed year as
+  a pre-registered hypothesis, none picked by hand; none is called validated
+  by this run.
+
+expected:
+  - btc200d keeps wealth near 1.0 in 2022 (in cash all year) and lowers 2020 and 2021 by the trades it blocks.
+  - self200d does the same less cleanly - a coin can sit above its own average in a falling market, and the ledger showed those 2022 trades were the worst ones.
+  - breadth200d sits between the two.
+  - On buy and hold each switch looks as good as it does on the rules. That is the sign it is market timing and not a better rule, and it is still a legitimate part of a book.
+
+multiplicity:
+  trials: 3 switches x 6 timeframes, described, no verdicts
