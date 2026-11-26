@@ -6,7 +6,7 @@ Every strategy family this project knows about, in one list: what the rule is, w
 
 Written 2026-11-25. Companion to `docs/STRATEGY_LAYER.md` (the engine and the first three strategies).
 
-**Status.** Layer 1 (naive indicator rules) has been run on the new pipeline for crypto, calendar 2020: 67 rules, 80 settings, nine timeframes. The method is `docs/STRATEGY_STATIC_METHOD.md` and the results are `docs/STRATEGY_STATIC_2020.md`. FX is declared (`config/strategy_static_2020_fx.yaml`) and waits for certified FX data. Every other layer in this catalog is still inventory only. The "Prior" columns below are the older projects' numbers, not these results.
+**Status.** Layer 1 (naive indicator rules) has been run on the new pipeline for crypto, calendar 2020: 67 rules, 80 settings, nine timeframes. The method is `docs/STRATEGY_STATIC_METHOD.md` and the results are `docs/STRATEGY_STATIC_2020.md`. A second pass (2026-11-26, results in `docs/STRATEGY_STATIC_V2.md`) took the 2020 ranking unchanged to 2021, scaled every setting to look for plateaus, ran layer 2 (ten fixed gates, hold rules and exits, each judged over all rules against a fair base and a placebo), ran the first piece of layer 4 (a rolling selector that re-picks strategies on their last fortnight), declared the first piece of layer 3 (cross-sectional ranking), added 15m, and read 2022 once as the sealed year. It used Binance klines for 2021 and 2022 because the pipeline has built 2020 only. Every strategy in it is written as a spec (`strategy/spec.py`) and can be replayed or paper traded live as it stands (`docs/STRATEGY_PAPER.md`). FX is declared (`config/strategy_static_2020_fx.yaml`) and waits for certified FX data. Grids, carry, pairs, sizing, the other dynamic gates and every ML layer are still inventory only. The "Prior" columns below are the older projects' numbers, not these results.
 
 ## 0. The whole table at a glance, by layer
 
@@ -28,7 +28,7 @@ Every cell in that table is then multiplied by four axes:
 | Axis | Options on the table |
 |---|---|
 | Instrument | Crypto: 10, 50 or 100 coins. FX: 7 majors, then crosses and metals. |
-| Timeframe | 1m, 5m, 30m, 1h, 2h, 4h, 6h, 8h, 1d (all built by the pipeline), plus dollar bars on crypto |
+| Timeframe | 1m, 5m, 15m, 30m, 1h, 2h, 4h, 6h, 8h, 1d (all built by the pipeline), plus dollar bars on crypto. The working set is 5m to 4h. |
 | Side | Long or cash; long-short; market neutral |
 | Parameters | One textbook setting; a small set of clearly different settings; a dense grid |
 

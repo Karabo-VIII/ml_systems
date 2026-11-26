@@ -33,6 +33,8 @@ PERM = "config/static_permutations_v1.yaml"      # part A, the settings grid
 LAYERS = "config/static_layers_v2.yaml"          # part B, the improvement layers
 ROLL = "config/static_rolling_v1.yaml"
 ROLL_2022 = "config/static_rolling_2022.yaml"
+XSECT = "config/static_xsect_v1.yaml"
+XSECT_FREEZE = "config/static_xsect_v1_freeze.yaml"
 FREEZE_2020 = "config/static_2020_v1_crypto_freeze.yaml"
 VALIDATED_2020 = "runs/strategy/static_2020_v1/crypto/reveal/strategies.parquet"
 FREEZE_2022 = "config/static_sealed_2022_freeze.yaml"
@@ -40,13 +42,18 @@ SEALED = {"carry": "config/static_sealed_2022_carry.yaml", "perm": "config/stati
           "layers": "config/static_sealed_2022_layers.yaml"}
 ORDER = ["time_5m", "time_15m", "time_30m", "time_1h", "time_2h", "time_4h", "time_6h", "time_8h", "time_1d"]
 FAMILY = {"trend_ma": "Trend: moving averages", "trend_osc": "Trend: oscillators", "breakout": "Channels and breakouts",
-          "reversion": "Mean reversion", "volume": "Volume and flow", "control": "Controls"}
+          "reversion": "Mean reversion", "volume": "Volume and flow", "control": "Controls", "xsection": "Cross-section"}
 VARIANT = {
     "htf": "Higher-timeframe trend gate", "btc": "BTC above its 50-day average", "self200": "Coin above its own SMA(200)",
     "flow": "Order-flow gate (aggressive buyers)", "confirm3": "Three bars of confirmation",
     "hold12_6": "Hold at least 12 bars, wait 6 after an exit", "trail_atr3": "Trailing stop at 3 ATR",
     "time24": "Time stop at 24 bars", "htf_btc": "Higher-timeframe gate and BTC gate", "btc_trail": "BTC gate and trailing stop",
 }
+
+
+SHORT_VARIANT = {"htf": "higher-timeframe gate", "btc": "BTC gate", "self200": "own SMA(200) gate", "flow": "order-flow gate",
+                 "confirm3": "confirmation", "hold12_6": "minimum hold and wait", "trail_atr3": "trailing stop", "time24": "time stop",
+                 "htf_btc": "higher-timeframe and BTC gates", "btc_trail": "BTC gate with trailing stop"}
 
 
 def tf(c: str) -> str:
@@ -776,6 +783,57 @@ def rolling_section(path: str = ROLL, title: str = "## The rolling selector: do 
 # the sealed year
 # --------------------------------------------------------------------------
 
+def sealed_layers(ldecl: dict, strat: pl.DataFrame, cells22: pl.DataFrame, helping: set[tuple[str, str]]) -> str:
+    """Every layer verdict on the sealed year, with the same comparisons as in
+    discovery: a gate against its warm base and its placebo, a hold rule or
+    exit against the bare rule with the change split into gross and costs."""
+    idx = layer_index(ldecl)
+    e = strat.filter(pl.col("eligible")).select("spec", pl.col("book_wealth").alias("w"), pl.col("book_max_dd").alias("dd"),
+                                               pl.col("time_in_market").alias("tim"))
+    sums = cells22.with_columns((pl.col("sum_ret") + pl.col("cost_sum")).alias("gross")).group_by("spec").agg(
+        pl.col("gross").mean(), pl.col("cost_sum").mean().alias("cost"))
+    e = e.join(sums, on="spec", how="left")
+    j = idx.join(e.rename({c: c + "_b" for c in e.columns if c != "spec"}), left_on="ref", right_on="spec", how="inner")
+    j = j.join(e.rename({c: c + "_v" for c in e.columns if c != "spec"}), on="spec", how="inner")
+    j = j.join(e.select("spec", pl.col("w").alias("w_p")), left_on="placebo", right_on="spec", how="left")
+    j = j.join(e.select("spec", pl.col("w").alias("w_bare")), left_on="base", right_on="spec", how="left")
+    j = j.with_columns((pl.col("w_v").log() - pl.col("w_b").log()).alias("raw"), (pl.col("w_v").log() - pl.col("w_p").log()).alias("timing"),
+                       (pl.col("gross_v") - pl.col("gross_b")).alias("d_gross"), (pl.col("cost_b") - pl.col("cost_v")).alias("saved"),
+                       (pl.col("dd_v") - pl.col("dd_b")).alias("d_dd"))
+    rows_g, rows_u, held, n_help = [], [], 0, 0
+    order = {c: i for i, c in enumerate(ORDER)}
+    for (cad, var), g in sorted(j.filter(pl.col("rule") != sp.HOLD).group_by(["cadence", "variant"]), key=lambda kv: (order[kv[0][0]], kv[0][1])):
+        gated = bool(g["gated"][0])
+        was = (cad, var) in helping
+        hold = j.filter((pl.col("rule") == sp.HOLD) & (pl.col("cadence") == cad) & (pl.col("variant") == var))
+        med = lambda col: float(g.filter(pl.col(col).is_finite())[col].median()) if g.filter(pl.col(col).is_finite()).height else float("nan")
+        if gated:
+            t = g.filter(pl.col("timing").is_finite())
+            beats = float((t["timing"] > 0).mean()) if t.height else float("nan")
+            again = bool(med("timing") > 0 and beats >= 0.6)
+            rows_g.append([tf(cad), VARIANT.get(var, var), "yes" if was else "no", str(g.height), _x(med("raw")), _x(med("timing")), share(beats),
+                           _x(float(hold["timing"][0])) if hold.height and hold["timing"][0] is not None else "-",
+                           f"{_x(g['w_v'].median())} / {_x(g['w_bare'].median())}", share(med("d_dd")), "yes" if again else "no"])
+        else:
+            imp = float((g.filter(pl.col("raw").is_finite())["raw"] > 0).mean())
+            again = bool(med("d_gross") > 0 and imp >= 0.6)
+            rows_u.append([tf(cad), VARIANT.get(var, var), "yes" if was else "no", str(g.height), pct(med("d_gross"), 0), pct(med("saved"), 0),
+                           _x(med("raw")), share(imp), f"{_x(g['w_v'].median())} / {_x(g['w_bare'].median())}", share(med("d_dd")),
+                           "yes" if again else "no"])
+        n_help += int(was)
+        held += int(was and again)
+    return "\n".join([
+        "### The layers on 2022\n",
+        f"Every variant and timeframe, with the comparisons used in discovery. *Helped on 2020-2021* is the frozen verdict; "
+        f"*again in 2022* applies the same rule to 2022 alone. Of the {n_help} verdicts that said a layer helped, {held} held again.\n",
+        "Gates (timing value is the gated rule against its placebo, in log units; wealth is the median over rules, gated / bare):\n",
+        _table(["Timeframe", "Gate", "Helped on 2020-2021", "Rules", "Raw effect", "Timing value", "Rules that beat their placebo",
+                "Timing value on buy and hold", "Median wealth, gated / bare", "Change in worst drawdown", "Again in 2022"], rows_g), "",
+        "Hold rules and exits:\n",
+        _table(["Timeframe", "Variant", "Helped on 2020-2021", "Rules", "Change before costs", "Costs saved", "Change in wealth",
+                "Rules improved", "Median wealth, with / bare", "Change in worst drawdown", "Again in 2022"], rows_u), ""])
+
+
 def sealed_section() -> str:
     fz_path = repo_root() / FREEZE_2022
     if not fz_path.is_file():
@@ -841,6 +899,12 @@ def sealed_section() -> str:
         L += [f"The {tp.height} textbook cells whose timing could pay a 10 basis point fee in both 2020 and 2021 (and had the skill mark), on 2022:\n",
               _table(["Timeframe", "Cells", "Timing skill", "Timing pays 10 bp again", "Both", "Median timing can afford (bp a side)",
                       "Median wealth", "Buy and hold", "Other bare cells whose timing paid 10 bp"], rows), ""]
+    ldecl, _ = load_declaration(repo_root() / LAYERS)
+    helping = set()
+    for item in fz.get("helping_variants") or []:
+        var_name, cad_name = item.rsplit("@", 1)
+        helping.add(("time_" + cad_name, var_name))
+    L.append(sealed_layers(ldecl, lay, cells22, helping))
     rows = []
     for cad in ORDER:
         g = bare.filter((pl.col("cadence") == cad) & pl.col("eligible"))
@@ -868,6 +932,234 @@ def sealed_section() -> str:
 
 
 # --------------------------------------------------------------------------
+# cross-sectional ranking
+# --------------------------------------------------------------------------
+
+def xsect_load() -> tuple[dict, pl.DataFrame] | None:
+    decl, _ = load_declaration(repo_root() / XSECT)
+    f = run_dir(decl["id"]) / "strategies.parquet"
+    if not f.is_file():
+        return None
+    cells = perm_cells(decl, pl.read_parquet(f))
+    parts = cells["setting"].str.extract_groups(r"xs_rank\((\d+),(\d+),(True|False)\)")
+    cells = cells.with_columns(parts.struct.field("1").cast(pl.Int64).alias("n"), parts.struct.field("2").cast(pl.Int64).alias("k"),
+                               (parts.struct.field("3") == "True").alias("positive"))
+    cells = cells.with_columns((pl.col("n") * pl.col("cadence").replace_strict({c: w for c, w in feed.WIDTH_MS.items()}, return_dtype=pl.Int64)
+                                / 3_600_000).round(0).cast(pl.Int64).alias("hours"))
+    rate = json.loads((run_dir(decl["id"]) / "meta.json").read_text(encoding="utf-8"))["cost_per_side"]
+    xc = pl.read_parquet(run_dir(decl["id"]) / "cells.parquet").filter(pl.col("eligible") & pl.col("period").is_in(["y2020", "y2021"]))
+    hold = book_sums().filter(pl.col("spec") == pl.format("hold()|{}", pl.col("cadence"))).drop("gross")
+    af = afford(pl.concat([xc, hold.select(xc.columns)], how="vertical_relaxed"), rate)
+    worse = af.group_by("spec").agg(pl.col("afford_timing").min(), pl.len().alias("years")).filter(pl.col("years") == 2)
+    return decl, cells.join(worse.select("spec", "afford_timing"), on="spec", how="left")
+
+
+def xs_coin_placebo(decl: dict, spec_ids: list[str], n_perm: int = 20, seed: int = 20261126) -> pl.DataFrame:
+    """Does the ranking pick the right coins, or only the right times?
+
+    For each spec, every coin's position path is handed to ANOTHER coin's
+    returns (a random reshuffle of the coins that leaves none in place), which
+    keeps each path's time in the market and trades and puts them on the
+    wrong coins. The real book is compared with ``n_perm`` such reshuffles,
+    year by year. Discovery years only; a description, not a mark.
+    (The pipeline session's suggestion.)
+    """
+    from strategy.census import account, accounting_arrays, side_target
+    from strategy.engine import load_cost_model
+
+    costs = load_cost_model("crypto")
+    rate = (costs.fee_bps + costs.slippage_bps + costs.half_spread_bps) / 1e4
+    years = {y: (feed.ms(decl["periods"][y][0]), feed.ms(decl["periods"][y][1])) for y in ("y2020", "y2021")}
+    uni = surface.Universe("klines", None, feed.ms(decl["history_start"]), max(b for _, b in years.values()))
+    specs = {x.id: x for x in surface.specs_of(decl)}
+    rng = np.random.default_rng(seed)
+    rows = []
+    for sid in spec_ids:
+        spec = specs[sid]
+        grid = uni.get("BTCUSDT", spec.cadence)["ts_ms"]
+        target, gap, intra, has = {}, {}, {}, {}
+        for inst in decl["instruments"]:
+            b = uni.get(inst, spec.cadence)
+            if b is None:
+                continue
+            st, _ = sp.evaluate(spec, inst, uni.get)
+            g, i = accounting_arrays(b["open"], b["close"])
+            at = np.searchsorted(grid, b["ts_ms"])
+            ok = (at < grid.size) & (grid[np.clip(at, 0, grid.size - 1)] == b["ts_ms"])
+            for store, arr in ((target, side_target(st, "long_flat")), (gap, g), (intra, i)):
+                full = np.zeros(grid.size)
+                full[at[ok]] = arr[ok]
+                store[inst] = full
+            m = np.zeros(grid.size, dtype=bool)
+            m[at[ok]] = True
+            has[inst] = m
+        for y, (a, b_) in years.items():
+            w = (grid > a) & (grid <= b_)
+            coins = [c for c in target if has[c][w].mean() >= 0.5]
+            if len(coins) < 5:
+                continue
+
+            def book(assign: dict) -> float:
+                net = np.zeros(int(w.sum()))
+                for c in coins:
+                    r, _, _ = account(target[assign[c]], gap[c], intra[c], np.full(grid.size, rate))
+                    net += r[w]
+                return float(np.sum(np.log1p(np.maximum(net / len(coins), -0.999999))))
+
+            real = book({c: c for c in coins})
+            fake = []
+            for _ in range(n_perm):
+                while True:
+                    perm = rng.permutation(len(coins))
+                    if not np.any(perm == np.arange(len(coins))):
+                        break
+                fake.append(book({c: coins[j] for c, j in zip(coins, perm)}))
+            rows.append({"spec": sid, "year": y, "real": real, "placebo": float(np.mean(fake)),
+                         "beaten": float(np.mean(np.array(fake) < real)), "coins": len(coins)})
+    return pl.DataFrame(rows, infer_schema_length=None)
+
+
+def freeze_xsect() -> int:
+    got = xsect_load()
+    if got is None:
+        print("no cross-sectional run to freeze")
+        return 2
+    decl, cells = got
+    keep = cells.filter(pl.col("robust") & pl.col("M3")).sort(["cadence", "hours", "k", "positive"])
+    out = {"id": decl["id"], "frozen_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "rule": "Every spec that is robust and passes the two-year skill mark on 2020 and 2021. No other choice is made.",
+           "counts": {"specs": cells.height, "robust": int(cells["robust"].sum()), "skill": int(cells["M3"].sum()), "frozen": keep.height},
+           "frozen": keep["spec"].to_list()}
+    path = repo_root() / XSECT_FREEZE
+    path.write_bytes(yaml.safe_dump(out, sort_keys=False, width=200).encode("utf-8"))
+    print(f"wrote {path}: {out['counts']}")
+    return 0
+
+
+def xsect_section() -> str:
+    if not (repo_root() / XSECT).is_file():
+        return ""
+    got = xsect_load()
+    if got is None:
+        return ""
+    decl, cells = got
+    L = ["## Cross-sectional ranking: hold the coins that rose most\n",
+         f"Declaration `{XSECT}`, written before the rule's code and before any 2022 result was seen. At each close the ten coins are "
+         "ranked by their return over a lookback; a coin is held while it is in the top 3 or top 5, in one version only when its own "
+         "return is also positive. Four lookbacks (1, 3, 7 and 20 days) at each timeframe: 96 strategies. Ten coins that move largely "
+         "together are a thin cross-section, so this is a first look at the family, not a verdict on it.\n",
+         f"Robust (profitable and positive per round trip in both years, at least 100 round trips): {int(cells['robust'].sum())} of "
+         f"{cells.height}. Skill mark (combined p at most 0.01): {int(cells['M3'].sum())}, against about {_x(0.01 * cells.height, 0)} by luck. "
+         f"Both: {int((cells['robust'] & cells['M3']).sum())}.\n"]
+    rows = []
+    for c in decl["cadences"]:
+        g = cells.filter(pl.col("cadence") == c)
+        rows.append([tf(c), str(g.height), str(int(g["robust"].sum())), str(int(g["M3"].sum())), str(int((g["robust"] & g["M3"]).sum())),
+                     pct(g["net_trip"].median()), _x(g["trips"].median(), 0), f"{1e4 * float(g['afford_timing'].median()):+.1f}",
+                     f"{_x(g['book_wealth_y2020'].median())} / {_x(g['book_wealth_y2021'].median())}"])
+    L += [_table(["Timeframe", "Strategies", "Robust", "Skill", "Both", "Median net result per round trip", "Median round trips",
+                  "Timing can afford (bp a side, median)", "Median wealth 2020 / 2021"], rows), ""]
+    best = cells.filter(pl.col("robust") & pl.col("M3")).sort("afford_timing", descending=True)
+    if best.height:
+        rows = [[tf(r["cadence"]), f"{r['hours'] // 24} days", f"top {r['k']}", "yes" if r["positive"] else "no", _x(r["book_wealth_y2020"]),
+                 _x(r["book_wealth_y2021"]), share(min(r["book_max_dd_y2020"], r["book_max_dd_y2021"])), str(r["trips"]), pct(r["net_trip"]),
+                 _x(r["p_pooled_y2020"], 3), _x(r["p_pooled_y2021"], 3), f"{1e4 * r['afford_timing']:+.1f}", share(r["time_in_market_y2021"])]
+                for r in best.iter_rows(named=True)]
+        L += [f"The {best.height} that are robust with skill (these are frozen for the sealed year), by what their timing can afford:\n",
+              _table(["Timeframe", "Lookback", "Held", "Only when rising", "Wealth 2020", "Wealth 2021", "Worst drawdown", "Round trips",
+                      "Net result per round trip", "p 2020", "p 2021", "Timing can afford (bp a side)", "Time in market 2021"], rows), ""]
+    pair = cells.filter(~pl.col("positive")).join(cells.filter(pl.col("positive")), on=["cadence", "hours", "k"], suffix="_pos")
+    if pair.height:
+        d20 = (pair["book_wealth_y2020_pos"].log() - pair["book_wealth_y2020"].log())
+        d21 = (pair["book_wealth_y2021_pos"].log() - pair["book_wealth_y2021"].log())
+        L.append(f"Adding the condition that the coin's own return is positive, paired over {pair.height} strategies: median change in "
+                 f"wealth (log) {_x(d20.median())} in 2020 and {_x(d21.median())} in 2021; it helped {share((d20 > 0).mean())} and "
+                 f"{share((d21 > 0).mean())} of them.\n")
+    pfile = run_dir(decl["id"]) / "coin_placebo.parquet"
+    if pfile.is_file():
+        cp = pl.read_parquet(pfile)
+        rows = []
+        for y, name in (("y2020", "2020"), ("y2021", "2021")):
+            g = cp.filter(pl.col("year") == y)
+            if g.height:
+                rows.append([name, str(g.height), _x((g["real"] - g["placebo"]).median()), share((g["real"] > g["placebo"]).mean()),
+                             share(g["beaten"].mean())])
+        L += ["Does the ranking pick the right coins, or only the right times? Each strategy's position paths were handed to other "
+              "coins' returns (20 reshuffles that leave no coin in place): the same time in the market and the same trades, on the "
+              "wrong coins. Description only.\n",
+              _table(["Year", "Strategies", "Median wealth (log) above its reshuffles", "Strategies above their reshuffles' mean",
+                      "Share of reshuffles beaten"], rows), ""]
+    fz_path = repo_root() / XSECT_FREEZE
+    d22 = run_dir(decl["id"], "_unsealed_y2022") / "strategies.parquet"
+    if fz_path.is_file() and d22.is_file():
+        fz = yaml.safe_load(fz_path.read_text(encoding="utf-8"))
+        s22 = pl.read_parquet(d22).filter((pl.col("period") == "y2022") & pl.col("eligible")).with_columns(
+            (pl.col("book_wealth") > 1.0).alias("V1"), (pl.col("p_pooled") <= 0.10).alias("V2"))
+        f = s22.filter(pl.col("spec").is_in(fz["frozen"]))
+        rest = s22.filter(~pl.col("spec").is_in(fz["frozen"]))
+        rows = [[name, str(g.height), f"{int(g['V1'].sum())}", f"{int(g['V2'].sum())}", f"{int((g['V1'] & g['V2']).sum())}",
+                 _x(g["book_wealth"].median()) if g.height else "-", share(g["book_max_dd"].median()) if g.height else "-",
+                 _x(g["bh_book_wealth"].median()) if g.height else "-"] for name, g in (("Frozen on 2020-2021", f), ("The other strategies", rest))]
+        L += ["### On 2022, read once\n",
+              f"Freeze file `{XSECT_FREEZE}`, committed before this read; scored from 2022-01-15.\n",
+              _table(["List", "Strategies", "Wealth above 1.00", "Timing skill", "Both", "Median wealth", "Median worst drawdown", "Buy and hold"], rows), ""]
+    return "\n".join(L)
+
+
+# --------------------------------------------------------------------------
+# one table per timeframe
+# --------------------------------------------------------------------------
+
+def timeframe_summary(decl: dict, ldecl: dict, cells: pl.DataFrame, surf: pl.DataFrame, eff: pl.DataFrame) -> str:
+    """The whole picture, one row per working timeframe."""
+    rate = json.loads((run_dir(decl["id"]) / "meta.json").read_text(encoding="utf-8"))["cost_per_side"]
+    be = breakeven(rate)
+    centre = surf.filter(pl.col("family") != "control").select(pl.col("centre").alias("spec"), "cadence", "family", "plateau", "centre_M3") \
+        .unique("spec").join(be, on="spec", how="left").join(cells.select("spec", "trips", "n_eligible_y2020", "n_eligible_y2021"), on="spec", how="left")
+    roll = None
+    rdecl, _ = load_declaration(repo_root() / ROLL)
+    rpath = repo_root() / "runs" / "rolling" / rdecl["id"] / "summary.parquet"
+    if rpath.is_file():
+        roll = pl.read_parquet(rpath).filter(pl.col("cost_mult") == 1.0)
+    fz = yaml.safe_load((repo_root() / FREEZE_2022).read_text(encoding="utf-8")) if (repo_root() / FREEZE_2022).is_file() else None
+    sealed = None
+    if fz is not None and (repo_root() / SEALED["perm"]).is_file():
+        d = run_dir(load_declaration(repo_root() / SEALED["perm"])[0]["id"], "_unsealed_y2022") / "strategies.parquet"
+        if d.is_file():
+            sealed = pl.read_parquet(d).filter((pl.col("period") == "y2022") & pl.col("eligible"))
+    head = ["Timeframe", "Round trips per rule and coin, per day", "Cost per day at that pace", "Timing can afford (bp a side)",
+            "Rules with skill", "Rules whose timing pays the fee", "Frozen settings", "Layers that help"]
+    if roll is not None:
+        head += ["Selector: top 5 by fortnight, mean week", "Its percentile among matched random picks"]
+    if sealed is not None:
+        head += ["2022: frozen settings above 1.00", "2022: frozen median wealth", "2022: buy and hold"]
+    rows = []
+    for c in decl["cadences"]:
+        g = centre.filter(pl.col("cadence") == c)
+        coins = float((g["n_eligible_y2020"] + g["n_eligible_y2021"]).median())          # coin-years behind the trip count
+        per_day = float(g["trips"].median()) / max(coins, 1.0) / 365.0
+        helps = eff.filter((pl.col("cadence") == c) & pl.col("helps"))["variant"].to_list()
+        r = [tf(c), _x(per_day, 2), f"{100 * per_day * 2 * rate:.2f}%", f"{1e4 * float(g['afford_timing'].median()):+.1f}",
+             f"{int(g['centre_M3'].sum())} of {g.height}", str(int((g["centre_M3"] & (g["afford_timing"] >= 0.0010)).sum())),
+             str(int((g["plateau"] & g["centre_M3"]).sum())), "; ".join(SHORT_VARIANT.get(h, h) for h in sorted(helps)) or "none"]
+        if roll is not None:
+            x = roll.filter(pl.col("variant") == f"top5@{tf(c)}")
+            r += [pct(x["mean_week"][0]) if x.height else "-", _x(x["pct_tf_fam"][0]) if x.height else "-"]
+        if sealed is not None:
+            f = sealed.filter(pl.col("spec").is_in(fz["permutation_settings"]) & (pl.col("cadence") == c))
+            r += [f"{int((f['book_wealth'] > 1.0).sum())} of {f.height}", _x(f["book_wealth"].median()) if f.height else "-",
+                  _x(sealed.filter(pl.col("cadence") == c)["bh_book_wealth"].median())]
+        rows.append(r)
+    return "\n".join([
+        "## The working timeframes at a glance\n",
+        "One row per timeframe, from the sections below. Textbook settings, 78 rules; 2020 and 2021 unless a column says 2022. "
+        "The cost of a round trip is 0.24%.\n",
+        _table(head, rows), "",
+        "How to read it: a timeframe is workable where *timing can afford* clears the fee per side (12 basis points as declared). "
+        "Below that, a rule can show skill and still lose to costs.\n"])
+
+
+# --------------------------------------------------------------------------
 # the document
 # --------------------------------------------------------------------------
 
@@ -892,8 +1184,10 @@ def report(out_path: str) -> int:
     ldecl, _ = load_declaration(repo_root() / LAYERS)
     if (run_dir(pdecl["id"]) / "strategies.parquet").is_file() and (run_dir(ldecl["id"]) / "strategies.parquet").is_file():
         decl, ldecl, cells, surf, eff, _ = perm_load()
+        parts.insert(len(parts) - 2 if len(parts) > 5 else len(parts), timeframe_summary(decl, ldecl, cells, surf, eff))
         parts.append(perm_section(decl, ldecl, cells, surf, eff))
     parts.append(rolling_section())
+    parts.append(xsect_section())
     sealed = sealed_section()
     parts.append(sealed)
     if sealed:
@@ -908,9 +1202,21 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("freeze")
+    sub.add_parser("freeze-xsect")
+    sub.add_parser("xsect-placebo")
     rp = sub.add_parser("report")
     rp.add_argument("--out", default="docs/STRATEGY_STATIC_V2.md")
     args = ap.parse_args(argv)
+    if args.cmd == "freeze-xsect":
+        return freeze_xsect()
+    if args.cmd == "xsect-placebo":
+        decl, _ = load_declaration(repo_root() / XSECT)
+        got = xsect_load()
+        ids = got[1].filter(pl.col("M4"))["spec"].to_list()
+        out = xs_coin_placebo(decl, ids)
+        out.write_parquet(run_dir(decl["id"]) / "coin_placebo.parquet")
+        print(f"coin placebo for {len(ids)} strategies written")
+        return 0
     return freeze() if args.cmd == "freeze" else report(args.out)
 
 
