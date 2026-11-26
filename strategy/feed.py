@@ -8,9 +8,11 @@ Both return the rule library's bar dict (float64 arrays ``open``, ``high``,
 ``low``, ``close``, ``volume``, ``buy_volume``, ``sell_volume`` and int64
 ``ts_open_ms``, ``ts_ms``), stamped at the close like every bar in this tree.
 
-``time_15m`` is not a cadence the pipeline builds. From gold it is the exact
-aggregate of the 5-minute bars (first open, highest high, lowest low, last
-close, summed volumes); from Binance it is the venue's own 15-minute kline.
+``time_15m`` is read from gold where the data root has it. A root built
+before the pipeline had that cadence gets it as the exact aggregate of the
+5-minute bars (first open, highest high, lowest low, last close, summed
+volumes), which equals the pipeline's own 15-minute bars and the venue's
+15-minute klines on every coin of 2020.
 A venue kline with no trade in it is dropped, because the pipeline has no bar
 for a period in which nothing traded. ``check`` compares the two sources bar
 for bar:
@@ -40,7 +42,7 @@ Bars = dict[str, np.ndarray]
 
 WIDTH_MS: dict[str, int] = {**TIME_WIDTH_MS, "time_15m": 15 * 60_000}
 INTERVAL: dict[str, str] = {**REST_INTERVAL, "time_15m": "15m"}
-# Cadences the pipeline does not build, and the built cadence each is aggregated from.
+# Cadences an older data root may lack, and the built cadence each is then aggregated from.
 DERIVED: dict[str, str] = {"time_15m": "time_5m"}
 BINANCE_TIME = "https://api.binance.com/api/v3/time"
 _FLOAT_COLS = ("open", "high", "low", "close", "volume", "buy_volume", "sell_volume")
@@ -106,10 +108,12 @@ def gold(root: Path, asset: str, bar_type: str, start_ms: int, end_ms: int) -> B
     """Pipeline bars with ``start_ms < ts_ms <= end_ms``. None when gold has none."""
     from strategy.census import _frame   # local import: census imports the rule stack
 
-    src = DERIVED.get(bar_type, bar_type)
     width = WIDTH_MS[bar_type]
-    lo = start_ms - (start_ms % width) if src != bar_type else start_ms   # whole buckets only
-    df = _frame(Path(root), asset, src, (lo, end_ms))
+    src = bar_type
+    df = _frame(Path(root), asset, bar_type, (start_ms, end_ms))
+    if df is None and bar_type in DERIVED:                 # the root has no such bars: aggregate the finer ones
+        src = DERIVED[bar_type]
+        df = _frame(Path(root), asset, src, (start_ms - (start_ms % width), end_ms))    # whole buckets only
     if df is None:
         return None
     bars = to_bars(df)

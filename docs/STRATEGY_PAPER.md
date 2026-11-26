@@ -90,7 +90,7 @@ A replay of a period outside 2020 reads that period. If it is a period no strate
 Two conventions make them the same rows:
 
 - **No bar without a trade.** Binance prints a flat kline for a period in which nothing traded. The pipeline has no bar there, so the feed drops those klines.
-- **15 minutes.** The pipeline does not build 15-minute bars yet. From gold they are the exact aggregate of the 5-minute bars (first open, highest high, lowest low, last close, summed volumes). From Binance they are the venue's own 15-minute klines.
+- **15 minutes.** The pipeline builds 15-minute bars since 2026-11-26. A data root built before that gets them as the exact aggregate of its 5-minute bars (first open, highest high, lowest low, last close, summed volumes). On all ten coins for all of 2020 the pipeline's 15-minute bars, that aggregate, and Binance's own 15-minute klines are the same bars.
 
 ## Live paper trading
 
