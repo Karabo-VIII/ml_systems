@@ -263,6 +263,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `strategy/indicators.py` | Indicator building blocks, each computed from past bars only |
 | `strategy/ledger.py` | Expectancy ledger: round trips of any list of specs, tagged with the market state as of the decision bar (own trend, BTC trend, breadth, volatility tercile on the previous year's breakpoints) |
 | `strategy/nulls.py` | Circular-shift test of timing skill |
+| `strategy/orders.py` | Order plan layer between the paper book and an account: net target per coin over the sleeves, venue lot and minimum-notional rounding, sells before buys, guards (capital limit, stale state, kill switch, journal against duplicates), reconciliation, a dry-run executor, and a test-network-only client; no command sends an order |
 | `strategy/paper.py` | Paper trading: one stepping engine for a bar-by-bar replay of a past period and for live Binance bars; sends no order |
 | `strategy/rank.py` | Pass marks, the frozen ranking, the sealed verdict, and the results report |
 | `strategy/rolling.py` | The rolling selector: window results traded from flat for every strategy and date, the selections, matched random benchmarks and week-level statistics |
@@ -292,6 +293,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `tests/test_fx_smoke.py` | Optional live Dukascopy smoke |
 | `tests/test_ledger.py` | Expectancy ledger: its round trips are the surface runner's, every state is read as of the decision, and volatility terciles come from the previous year only |
 | `tests/test_network_smoke.py` | Optional live Vision smoke |
+| `tests/test_orders.py` | Order plan layer: netting, rounding, minimum notional, every guard, journal idempotence across a restart, reconciliation, the dry run end to end, and the test-network client through a fake transport (no network) |
 | `tests/test_paper.py` | Paper engine: accounting equals the census, no decision reads a later bar, the live loop equals the replay, exact bar aggregation |
 | `tests/test_parse_and_contract.py` | Parser and contract tests |
 | `tests/test_rank.py` | Ranking statistics and the freeze, verdict, and report path on made-up data |
