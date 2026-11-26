@@ -96,6 +96,15 @@ def specs_of(decl: dict, blocks: set[str] | None = None) -> list[sp.Spec]:
                 out += [sp.bare(name, scale_params(params, float(m)), c, side) for c in cadences]
     for d in block.get("list") or []:
         out.append(sp.from_dict(d, side))
+    if "xs_rank" in block:                                   # one lookback per clock horizon at every timeframe
+        x = block["xs_rank"]
+        for c in cadences:
+            for h in x["horizons_hours"]:
+                n = int(round(h * 3_600_000 / feed.WIDTH_MS[c]))
+                for k in x["k"]:
+                    for pos in x["positive"]:
+                        out.append(sp.from_dict({"rule": sp.XS_RANK, "params": {"n": n, "k": int(k), "positive": bool(pos)},
+                                                 "cadence": c, "universe": list(decl["instruments"])}, side))
     if "layers" in block:
         lay = block["layers"]
         if isinstance(lay["base"], str):                     # a census declaration: every setting at every cadence

@@ -36,6 +36,21 @@ Gates, hold and exits need ``side: long_flat``. A bare spec (rule, params,
 cadence) is exactly a census strategy and keeps the census id
 ``label|cadence``.
 
+One rule is not a chart rule and is built in here, because it reads several
+coins at once:
+
+    rule: xs_rank                      # hold the coins that rose most
+    params: {n: 288, k: 3, positive: false}
+    cadence: time_5m
+    universe: [BTCUSDT, ETHUSDT, ...]
+
+At each close every coin of the universe is given its return over its last n
+bars, read as of that close. A coin's rank is one plus the number of coins
+with a strictly higher return. The coin is held while its rank is at most k
+and, with ``positive: true``, its own return is above zero. The reading is
+valid when the coin's own return is defined and at least five coins have one.
+A book that uses it must keep more than n bars of history.
+
 Three things exist for analysis only. ``rule: hold`` is always long: buy and
 hold, as a base to put a gate on. A gate with ``open: true`` is always on but
 keeps its own warm-up, so a strategy behind it is invalid on exactly the bars
@@ -84,6 +99,9 @@ def setting_label(rule_name: str, params: dict) -> str:
 
 
 HOLD = "hold"       # built in: always long
+XS_RANK = "xs_rank"  # built in: the top k of a universe by n-bar return
+BUILT_IN = (HOLD, XS_RANK)
+XS_MIN_COINS = 5
 
 
 @dataclass(frozen=True)
@@ -114,6 +132,7 @@ class Spec:
     gates: tuple = ()
     hold: dict = field(default_factory=dict)
     exits: tuple = ()
+    universe: tuple = ()
 
     @property
     def label(self) -> str:
@@ -127,6 +146,9 @@ class Spec:
     def id(self) -> str:
         """Canonical name. A bare spec has the census id ``label|cadence``."""
         parts = [self.label, self.cadence]
+        if self.universe:
+            import hashlib
+            parts.append(f"among[{len(self.universe)}:{hashlib.sha256(','.join(self.universe).encode()).hexdigest()[:6]}]")
         if self.confirm > 1:
             parts.append(f"confirm({self.confirm})")
         parts += [g.tag for g in self.gates]
@@ -136,6 +158,8 @@ class Spec:
 
     @property
     def family(self) -> str:
+        if self.rule == XS_RANK:
+            return "xsection"
         return "control" if self.rule == HOLD else rules.RULES[self.rule].family
 
     @property
@@ -158,6 +182,8 @@ class Spec:
 
     def to_dict(self) -> dict:
         d: dict = {"rule": self.rule, "params": dict(self.params), "cadence": self.cadence}
+        if self.universe:
+            d["universe"] = list(self.universe)
         if self.side != "long_flat":
             d["side"] = self.side
         if self.confirm > 1:
@@ -177,12 +203,19 @@ class Spec:
 
 def from_dict(d: dict, side: str | None = None) -> Spec:
     """Read and check one spec. ``side`` is the book's default."""
-    known = {"rule", "params", "cadence", "side", "confirm", "gates", "hold", "exits"}
+    known = {"rule", "params", "cadence", "side", "confirm", "gates", "hold", "exits", "universe"}
     extra = set(d) - known
     if extra:
         raise KeyError(f"unknown spec keys {sorted(extra)}")
-    if d["rule"] != HOLD and d["rule"] not in rules.RULES:
+    if d["rule"] not in BUILT_IN and d["rule"] not in rules.RULES:
         raise KeyError(f"rule {d['rule']} is not in strategy/rules.py")
+    universe = tuple(d.get("universe") or ())
+    if d["rule"] == XS_RANK:
+        pr = d.get("params") or {}
+        if not universe or set(pr) - {"n", "k", "positive"} or "n" not in pr or "k" not in pr:
+            raise KeyError("xs_rank takes params n, k and optionally positive, and a universe")
+    elif universe:
+        raise KeyError("only xs_rank takes a universe")
     if d["cadence"] not in _SHORT:
         raise KeyError(f"unknown timeframe {d['cadence']}")
     gates = []
@@ -207,7 +240,7 @@ def from_dict(d: dict, side: str | None = None) -> Spec:
     if set(hold) - {"min_hold", "cooldown"}:
         raise KeyError("hold takes min_hold and cooldown")
     spec = Spec(d["rule"], dict(d.get("params") or {}), d["cadence"], d.get("side") or side or "long_flat",
-                int(d.get("confirm") or 1), tuple(gates), hold, tuple(exits))
+                int(d.get("confirm") or 1), tuple(gates), hold, tuple(exits), universe)
     if spec.side not in ("long_flat", "long_short"):
         raise ValueError("side must be long_flat or long_short")
     if spec.layered and spec.side != "long_flat":
@@ -222,6 +255,7 @@ def bare(rule_name: str, params: dict, cadence: str, side: str = "long_flat") ->
 def series_needed(spec: Spec, instrument: str) -> list[tuple[str, str]]:
     """Every (instrument, timeframe) the spec reads, its own bars first."""
     out = [(instrument, spec.cadence)]
+    out += [(u, spec.cadence) for u in spec.universe if u != instrument]
     for g in spec.gates:
         key = (g.instrument or instrument, g.cadence or spec.cadence)
         if key not in out:
@@ -230,7 +264,7 @@ def series_needed(spec: Spec, instrument: str) -> list[tuple[str, str]]:
 
 
 def columns_needed(spec: Spec) -> tuple[str, ...]:
-    return ("open", "high", "low", "close") + (() if spec.rule == HOLD else rules.RULES[spec.rule].needs)
+    return ("open", "high", "low", "close") + (() if spec.rule in BUILT_IN else rules.RULES[spec.rule].needs)
 
 
 # --------------------------------------------------------------------------
@@ -319,6 +353,33 @@ def apply_exits(on: np.ndarray, bars: Bars, exits: tuple) -> tuple[np.ndarray, n
 # the reader
 # --------------------------------------------------------------------------
 
+def xs_rank(spec: Spec, instrument: str, get: Getter) -> tuple[np.ndarray, np.ndarray]:
+    """The cross-sectional rule on one coin's bars: held while its n-bar
+    return ranks in the top k of the universe, each coin read as of the close."""
+    bars = get(instrument, spec.cadence)
+    ts = bars["ts_ms"]
+    n, k = int(spec.params["n"]), int(spec.params["k"])
+    cols, own = [], None
+    for u in dict.fromkeys(spec.universe + (instrument,)):
+        ub = bars if u == instrument else get(u, spec.cadence)
+        if ub is None or ub["ts_ms"].size == 0:
+            continue
+        r = ub["close"] / ind.shift(ub["close"], n) - 1.0
+        at = np.searchsorted(ub["ts_ms"], ts, side="right") - 1          # the coin's last bar closed at or before this close
+        col = np.where(at >= 0, r[np.clip(at, 0, None)], np.nan)
+        if u == instrument:
+            own = col
+        cols.append(col)
+    R = np.array(cols)
+    with np.errstate(invalid="ignore"):
+        rank = 1 + (R > own[None, :]).sum(axis=0)
+        valid = np.isfinite(own) & (np.isfinite(R).sum(axis=0) >= XS_MIN_COINS)
+        on = valid & (rank <= k)
+        if spec.params.get("positive"):
+            on &= own > 0
+    return on.astype(np.int8), valid
+
+
 def evaluate(spec: Spec, instrument: str, get: Getter) -> tuple[np.ndarray, np.ndarray]:
     """The spec's reading on every bar of its own series: ``state`` in
     {+1, 0, -1} and ``valid`` (False while any input is warming up or a gate
@@ -331,6 +392,8 @@ def evaluate(spec: Spec, instrument: str, get: Getter) -> tuple[np.ndarray, np.n
     if spec.rule == HOLD:
         state = np.ones(bars["close"].size, dtype=np.int8)
         valid = np.ones(bars["close"].size, dtype=bool)
+    elif spec.rule == XS_RANK:
+        state, valid = xs_rank(spec, instrument, get)
     else:
         state, valid = rules.compute(spec.rule, spec.params, bars)
     if not spec.layered:

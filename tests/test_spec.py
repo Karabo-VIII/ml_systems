@@ -202,3 +202,46 @@ def test_an_open_gate_only_waits_and_an_in_period_placebo_keeps_each_period_time
         f = pathlib.Path(tempfile.mkdtemp()) / "b.yaml"
         f.write_text(yaml.safe_dump({"id": "x", "instruments": ["T"], "strategies": [opened.to_dict()]}), encoding="utf-8")
         paper.load_book(f)
+
+
+def xs_world(n: int = 700, coins: int = 7):
+    w = {(f"C{i}", "time_5m"): make_bars(n=n, seed=30 + i) for i in range(coins)}
+    short = make_bars(n=n, seed=99)
+    w[("LATE", "time_5m")] = {k: v[300:] for k, v in short.items()}            # a coin listed later
+    return w, [f"C{i}" for i in range(coins)] + ["LATE"]
+
+
+def test_xs_rank_equals_a_plain_ranking_and_never_reads_ahead():
+    w, universe = xs_world()
+    for positive in (False, True):
+        s = sp.from_dict({"rule": "xs_rank", "params": {"n": 12, "k": 3, "positive": positive}, "cadence": "time_5m", "universe": universe})
+        assert sp.from_dict(s.to_dict()) == s and s.family == "xsection" and s.id.startswith("xs_rank(12,3,")
+        assert sp.series_needed(s, "C2")[0] == ("C2", "time_5m") and len(sp.series_needed(s, "C2")) == len(universe)
+        for inst in ("C2", "LATE"):
+            st, va = sp.evaluate(s, inst, getter(w))
+            ts = w[(inst, "time_5m")]["ts_ms"]
+            for t in range(0, ts.size, 7):
+                rets = {}
+                for u in universe:
+                    b = w[(u, "time_5m")]
+                    i = int(np.searchsorted(b["ts_ms"], ts[t], side="right")) - 1
+                    if i >= 12:
+                        rets[u] = b["close"][i] / b["close"][i - 12] - 1.0
+                ok = inst in rets and len(rets) >= 5
+                want = ok and (1 + sum(v > rets[inst] for v in rets.values())) <= 3 and (not positive or rets[inst] > 0)
+                assert bool(va[t]) == ok and bool(st[t]) == bool(want), (inst, t)
+            t = ts.size - 40                                                    # later bars removed, and a short history
+            now = ts[t]
+
+            def upto(i, c, keep=0):
+                b = w[(i, c)]
+                hi = int(np.searchsorted(b["ts_ms"], now, side="right"))
+                return {col: v[(max(0, hi - keep) if keep else 0): hi] for col, v in b.items()}
+
+            assert sp.reading(s, inst, upto) == st[t] and sp.reading(s, inst, lambda i, c: upto(i, c, 60)) == st[t]
+    held = np.array([sp.evaluate(s, u, getter(w))[0][-1] for u in universe])
+    assert held.sum() <= 3                                                      # never more than k coins at one close
+    with pytest.raises(KeyError):
+        sp.from_dict({"rule": "xs_rank", "params": {"n": 12, "k": 3}, "cadence": "time_5m"})          # no universe
+    with pytest.raises(KeyError):
+        sp.from_dict({"rule": "roc", "params": {"n": 12}, "cadence": "time_5m", "universe": universe})
