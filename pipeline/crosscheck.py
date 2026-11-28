@@ -40,11 +40,11 @@ import numpy as np
 import polars as pl
 
 from pipeline.calendar import iter_months, month_last
-from pipeline.constants import DAY_MS, TIME_WIDTH_MS
+from pipeline.constants import TIME_WIDTH_MS
 from pipeline.fetch_crypto import http_get
 from pipeline.io import atomic_write_json, atomic_write_parquet
 from pipeline.partitions import load_partitions
-from pipeline.validate_run import Report, clip_frame, range_ms
+from pipeline.validate_run import Report, clip_frame
 
 BINANCE_REST = "https://api.binance.com/api/v3/klines"
 BINANCE_FUNDING = "https://fapi.binance.com/fapi/v1/fundingRate"
@@ -87,6 +87,15 @@ def _get_json(url: str):
     if status != 200:
         raise RuntimeError(f"{url} -> HTTP {status or err}")
     return json.loads(body)
+
+
+def _unreachable(report: Report, name: str, asset: str, source: str, exc: Exception) -> None:
+    """A public API that is down, rate-limits or geo-blocks us (Binance answers 451 in
+    some regions) is a WARN for that check, as the FX path does for the ECB: the
+    cross-check is evidence about our data, and a missing reference is not a defect."""
+    msg = str(exc)
+    print(f"  {name:<9} WARN  {asset}: {source} unreachable: {msg[:160]}", flush=True)
+    report.add(name, "WARN", f"{asset}: not compared, {source} unreachable ({msg[:200]})")
 
 
 def _settled(last_day: date) -> bool:
@@ -733,7 +742,14 @@ def _crosscheck(
                 report.add(f"rest_{bt}", "WARN", f"{asset}: no gold to compare")
                 continue
             lo_day = _utc(int(ours["ts_open_ms"].min())).date()
-            ref = rest_klines(root, asset, bt, max(start, lo_day), end)
+            try:
+                ref = rest_klines(root, asset, bt, max(start, lo_day), end)
+            except Exception as exc:  # noqa: BLE001  the venue is down or blocks us: report it, go on
+                _unreachable(report, f"rest_{bt}", asset, "Binance REST klines", exc)
+                if bt == "time_1m" and "dollar" in wanted:
+                    report.add("rest_dollar", "WARN", f"{asset}: not compared, no venue 1m klines")
+                frames[bt] = ours
+                continue
             frames[bt] = ours
             stats = compare_bars(ours, ref, TIME_WIDTH_MS[bt], outage)
             if bt == "time_1m":
@@ -768,8 +784,14 @@ def _crosscheck(
                 summary[asset]["dollar"] = s | {"severity": sev}
                 print(f"  dollar    {sev}  bars={s['bars']} outside={s['outside']} gap={gap:.4g}", flush=True)
         if funding:
-            vf = rest_funding(root, asset, start, end)
-            if vf.is_empty():
+            try:
+                vf = rest_funding(root, asset, start, end)
+            except Exception as exc:  # noqa: BLE001
+                _unreachable(report, "rest_funding", asset, "Binance futures funding", exc)
+                vf = None
+            if vf is None:
+                pass
+            elif vf.is_empty():
                 report.add("rest_funding", "WARN", f"{asset}: venue has no funding history in range")
             else:
                 f = compare_funding(_bronze_funding(root, asset, start, end), vf)
@@ -791,7 +813,11 @@ def _crosscheck(
                 if ours is None:
                     continue
                 lo_day = _utc(int(ours["ts_open_ms"].min())).date()
-                name, ref = venue_closes(root, asset, bt, max(start, lo_day), end)
+                try:
+                    name, ref = venue_closes(root, asset, bt, max(start, lo_day), end)
+                except Exception as exc:  # noqa: BLE001
+                    _unreachable(report, f"venue_{bt}", asset, "OKX/KuCoin", exc)
+                    continue
                 s = compare_venue(ours, ref)
                 sev = _judge_venue(s)
                 if s.get("n", 0) < 10:

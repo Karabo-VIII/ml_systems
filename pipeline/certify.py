@@ -279,8 +279,12 @@ def _validate(cfg, network: bool, report: Report) -> list[dict]:
 def _crosscheck(cfg, assets: list[str], refresh: bool, report: Report) -> list[dict]:
     from pipeline.crosscheck import crosscheck
 
-    got = crosscheck(cfg.data_root, assets, cfg.start, cfg.end,
-                     None if cfg.market == "fx" else list(cfg.bar_types), refresh=refresh, market=cfg.market)
+    try:
+        got = crosscheck(cfg.data_root, assets, cfg.start, cfg.end,
+                         None if cfg.market == "fx" else list(cfg.bar_types), refresh=refresh, market=cfg.market)
+    except Exception as exc:  # noqa: BLE001  never lose the certificate to a public API
+        report.add("crosscheck", "WARN", f"not completed: {type(exc).__name__}: {str(exc)[:200]}")
+        return []
     print()
     print("=== public-API cross-check ===")
     got.print()

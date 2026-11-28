@@ -4,26 +4,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
-from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import polars as pl
 
 from pipeline.align import asof_join_knowable
-from pipeline.bars import DollarAccumulator, tick_bars, volume_bars
-from pipeline.bars import build_fx_ladder, build_time_ladder, gaps_ms, merge_partial_time, trades_to_time
+from pipeline.bars import gaps_ms
 from pipeline.constants import (
-    ALL_BAR_TYPES,
     CORE_BAR_TYPES,
     DAY_MS,
     TIME_WIDTH_MS,
 )
 from pipeline.config import (
-    fx_pip,
     Splits,
     Windows,
     effective_start,
-    embargo_bars_for,
     lag_ms,
     load_embargo_policy,
     load_listing_dates,
@@ -32,21 +27,11 @@ from pipeline.config import (
     scale_windows,
     universe_symbols,
 )
-from pipeline.dataset import (
-    add_targets,
-    add_universe_columns,
-    apply_embargo,
-    assign_split,
-    manifest_payload,
-    utc_now_ms,
-)
-from pipeline.features import FX_FEATURES, XD_COLUMNS, add_cross_asset, compute_fx_features
+from pipeline.features import FX_FEATURES
 from pipeline.features import (
     basis_daily,
     funding_daily,
     metrics_daily,
-    rows_to_frame,
-    summarize_day,
 )
 from pipeline.features import compute_physics
 from pipeline.fetch_external import fetch_all_external, load_external
@@ -54,7 +39,6 @@ from pipeline.calendar import clip_month, iter_days, iter_months
 from pipeline.chunked import (
     load_bar_months,
     plan_dollar,
-    load_feature_months,
     write_bars_month,
     write_dataset_month,
     write_features_month,
@@ -67,25 +51,19 @@ from pipeline.fetch_crypto import (
     fetch_perp_1d,
     fetch_trades,
 )
-from pipeline.io import atomic_write_json, atomic_write_parquet, file_sha256, params_hash
-from pipeline.partitions import partition_fresh, sidecar_ok
+from pipeline.io import atomic_write_parquet, file_sha256
+from pipeline.partitions import sidecar_ok
 from pipeline.paths import (
-    bars_month_path,
-    bars_path,
     features_month_path,
-    features_path,
     funding_path,
-    gap_path,
-    gold_manifest_path,
     gold_month_path,
-    gold_path,
     metrics_path,
     perp_1d_path,
-    trades_path,
 )
 from pipeline.progress import RunSession
 from pipeline.symbols import canonical_fx_symbol, canonical_symbol
 from pipeline.validate import (
+    GateResult,
     gate_trade_count,
     gate_time_reconcile,
     validate_frame,
@@ -349,7 +327,6 @@ def _causality_gate(cfg: "RunConfig", asset: str, bar_type: str, chunk_end: date
     import math
 
     from pipeline.chunked import _asset_range, feature_warm_start, load_daily_months
-    from pipeline.validate import GateResult
 
     y, m = chunk_end.year, chunk_end.month
     try:
@@ -683,7 +660,7 @@ def run(cfg: RunConfig, *, reports: dict | None = None) -> int:
                         except KeyboardInterrupt:
                             raise
                         except Exception as exc:
-                            session.error(",", f"dataset {bt} {year}-{month:02d}", exc)
+                            session.error("all", f"dataset {bt} {year}-{month:02d}", exc)
                             bar.update(1, failed=True)
                             worst = 2
 
@@ -825,7 +802,7 @@ def run_fx(cfg: RunConfig, *, reports: dict | None = None) -> int:
                         except KeyboardInterrupt:
                             raise
                         except Exception as exc:
-                            session.error(",", f"features {bt} {year}-{month:02d}", exc)
+                            session.error("all", f"features {bt} {year}-{month:02d}", exc)
                             bar.update(1, failed=True)
                             worst = 2
 
@@ -846,7 +823,7 @@ def run_fx(cfg: RunConfig, *, reports: dict | None = None) -> int:
                         except KeyboardInterrupt:
                             raise
                         except Exception as exc:
-                            session.error(",", f"dataset {bt} {year}-{month:02d}", exc)
+                            session.error("all", f"dataset {bt} {year}-{month:02d}", exc)
                             bar.update(1, failed=True)
                             worst = 2
 
@@ -891,14 +868,12 @@ def status(root: Path | None = None, cfg: "RunConfig | None" = None) -> int:
 
 def _status_range(cfg: RunConfig) -> int:
     """Without fetching, report how complete each asset/stage is for the range."""
-    from pipeline.config import effective_start, load_listing_dates, universe_symbols
-    from pipeline.partitions import partition_params, partition_fresh
+    from pipeline.config import effective_start, load_listing_dates
     from pipeline.paths import (
         bars_month_path,
         features_month_path,
         fx_hour_path,
         gold_month_path,
-        klines_1m_path,
         trades_path,
     )
     from pipeline.fetch_fx import iter_hours
@@ -961,11 +936,9 @@ def _status_range(cfg: RunConfig) -> int:
             total = 0
             missing = []
             for y, m in months:
-                first, last = clip_month(y, m, start, cfg.end)
                 for bt in cfg.bar_types:
                     total += 1
                     path = path_fn(root, bt, asset, y, m)
-                    params = partition_params(asset=asset, bar_type=bt, start=first, end=last)
                     # Status is conservative: file+sidecar is enough (params may differ by extra keys).
                     if sidecar_ok(path):
                         have += 1

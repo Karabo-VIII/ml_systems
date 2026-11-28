@@ -46,12 +46,10 @@ import urllib.error
 import urllib.request
 import zipfile
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-import polars as pl
-
-from pipeline.io import atomic_write_json, atomic_write_parquet, file_sha256, params_hash
+from pipeline.io import atomic_write_json, atomic_write_parquet, file_sha256
 from pipeline.paths import (
     funding_path,
     klines_1m_path,
@@ -813,7 +811,8 @@ def fetch_trades(root: Path, asset: str, start: date, end: date, *, force: bool 
                     except Exception as exc:  # noqa: BLE001
                         # Fall back to daily files for this month.
                         wrote_from_month = False
-                        fallback_err = f"{type(exc).__name__}: {exc}"
+                        print(f"[fetch] {asset} {year}-{month:02d} monthly zip failed "
+                              f"({type(exc).__name__}: {exc}); falling back to daily files", flush=True)
                 elif status == 404 and _miss_status(month_last(year, month)) == "absent":
                     # Vision ships a monthly zip for every past month the symbol traded
                     # (including a partial listing month). No zip a week after the month
@@ -822,7 +821,8 @@ def fetch_trades(root: Path, asset: str, start: date, end: date, *, force: bool 
                         _record_absent(day.isoformat(), url, arts, report, progress)
                     wrote_from_month = True
                 else:
-                    fallback_err = err or f"HTTP {status}"
+                    print(f"[fetch] {asset} {year}-{month:02d} monthly zip: {err or f'HTTP {status}'}; "
+                          f"falling back to daily files", flush=True)
         if not wrote_from_month:
             for day in pending:
                 key = day.isoformat()

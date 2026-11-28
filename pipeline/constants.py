@@ -5,6 +5,11 @@ from __future__ import annotations
 CONTRACT_VERSION = "2.6.0"
 PRODUCER = "pipeline"
 
+# FX: a hole of at least this long between two bars (the weekend close, a holiday, an
+# outage) is a market closure. A target whose horizon ends inside one is null, and
+# target_crosses_close_{h} marks one that spans one (see dataset.add_targets).
+FX_CLOSURE_MIN_MS = 60 * 60_000
+
 # Core chart/ML fabrics. Time bars are real OHLCV aggregates, not "last dollar bar".
 CORE_BAR_TYPES: tuple[str, ...] = (
     "time_1m",

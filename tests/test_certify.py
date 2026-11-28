@@ -186,3 +186,42 @@ def test_certify_cli_needs_assets_and_keeps_its_flags(capsys):
     assert (args.cmd, args.no_rebuild, args.refresh, args.skip_network) == ("certify", True, True, False)
     assert main(["certify", "--start", "2020-01-01", "--end", "2020-01-02"]) == 2
     assert "certify needs --assets or --universe" in capsys.readouterr().err
+
+
+def test_certify_records_a_warn_when_the_venues_are_unreachable(tmp_path, monkeypatch):
+    """Binance answers 451 in some regions: every venue check is a WARN, never a crash,
+    and the certificate is still written (amendment 1 of 2.6.0)."""
+    import pipeline.crosscheck as cc
+    import pipeline.validate_run as vr
+
+    cfg = _crypto_root(tmp_path)
+
+    def blocked(url, *a, **k):
+        raise RuntimeError(f"{url} -> HTTP 451")
+
+    monkeypatch.setattr(cc, "_get_json", blocked)
+    monkeypatch.setattr(vr, "http_get", lambda url, timeout=60: (451, b"", "HTTP 451"))
+    report = certify(cfg, rebuild=False, network=True)
+    check = _check(report, "crosscheck")
+    assert check.severity == "WARN", check.detail
+    assert "rest_time_1h (WARN)" in check.detail
+    cert = json.loads(certificate_path(cfg).read_text())
+    rows = {c["name"]: c for c in cert["details"]["crosscheck"]}
+    assert rows["rest_time_1h"]["severity"] == "WARN" and "unreachable" in rows["rest_time_1h"]["detail"]
+    assert rows["rest_funding"]["severity"] == "WARN"
+
+
+def test_certify_keeps_its_certificate_when_the_crosscheck_fails_outright(tmp_path, monkeypatch):
+    import pipeline.crosscheck as cc
+
+    cfg = _crypto_root(tmp_path)
+
+    def boom(*a, **k):
+        raise ConnectionError("no route to host")
+
+    monkeypatch.setattr(cc, "crosscheck", boom)
+    monkeypatch.setattr("pipeline.validate_run.http_get", lambda url, timeout=60: (0, b"", "offline"))
+    report = certify(cfg, rebuild=False, network=True)
+    check = _check(report, "crosscheck")
+    assert check.severity == "WARN" and "ConnectionError" in check.detail
+    assert certificate_path(cfg).exists()

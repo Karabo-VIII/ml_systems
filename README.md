@@ -6,7 +6,7 @@ The live tree is one data pipeline for crypto and FX. The previous crypto system
 pipeline/          flat package: fetch, bars, features, dataset, validate, inspect, one CLI
 strategy/          backtest engine and the first three strategy functions
 config/            pipeline.yaml and asset listing dates
-docs/              DATA_CONTRACT.md (schemas, invariants, artifact registry), STRATEGY_LAYER.md
+docs/              DATA_CONTRACT.md (schemas, invariants, artifact registry), STRATEGY_LAYER.md, STRATEGY_CATALOG.md
 tests/             offline tests, plus network smokes that are skipped by default
 scripts/           pre-commit guard; validate_run.py is a thin wrapper for `mlsys validate`
 ```
@@ -47,7 +47,7 @@ A symbol listed after `--start` begins at its Binance listing date in `config/as
 
 **FX** (`--market fx`), from Dukascopy hourly tick files. Majors: EURUSD, GBPUSD, USDJPY, AUDUSD, NZDUSD, USDCAD, USDCHF. `volume` / `n_trades` are the tick count. There is no traded notional and no aggressor side.
 
-FX status (2026-11-25): the FX path is tested by unit tests, including planted clock and price-scale errors against the ECB check, and end to end on a synthetic week. It has not yet run on real Dukascopy ticks: Dukascopy throttles the machine it was built on (HTTP 503). A real FX build checks itself: `validate` compares every pair's 1m mid with the ECB reference rate and fails on a clock or price-scale error.
+FX status (2026-11-28): the FX path is tested by unit tests, including planted clock and price-scale errors against the ECB check, and end to end on a synthetic week. A short real-tick smoke (EURUSD, a few hours of 6-9 Mar 2020) built and matched the ECB fixing (median 0.20 pip); no full-year real FX build has been run yet. Since 2.6.0 amendment 1, FX targets are clock-time and a target that ends inside a market closure is null (contract §2). A real FX build checks itself: `validate` compares every pair's 1m mid with the ECB reference rate and fails on a clock or price-scale error.
 
 ### How each view is processed
 

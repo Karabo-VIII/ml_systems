@@ -9,7 +9,7 @@ import polars as pl
 
 from pipeline.bars import DollarAccumulator, bars_to_time, build_fx_ladder, gaps_ms
 from pipeline.bars import merge_partial_time, trades_to_time
-from pipeline.calendar import clip_month, iter_days, iter_months, month_first, month_last
+from pipeline.calendar import clip_month, iter_days, iter_months, month_first
 from pipeline.config import (
     Windows,
     dollar_spec,
@@ -35,7 +35,6 @@ from pipeline.features import (
     FX_FEATURES, add_cross_asset, load_whale_hists, rows_to_frame, summarize_day,
     trade_notional_hist, whale_threshold,
 )
-from pipeline.fetch_crypto import iter_days as _iter_days  # noqa: F401
 from pipeline.fetch_fx import read_fx_ticks
 from pipeline.io import atomic_write_json, atomic_write_parquet, file_sha256, params_hash, read_parquet_metadata
 from pipeline.partitions import inputs_digest, partition_fresh, partition_params, sidecar_ok
@@ -411,7 +410,6 @@ def _asset_range(cfg, asset: str) -> tuple[date, date]:
 
 
 def load_bar_months(root: Path, asset: str, bar_type: str, start: date, end: date) -> pl.DataFrame:
-    from pipeline.partitions import load_partitions
     from pipeline.paths import bars_month_path
     frames = []
     for y, m in iter_months(start, end):
@@ -619,18 +617,38 @@ def _dataset_params(cfg, asset: str, bar_type: str, first: date, last: date,
     windows gold itself uses (target horizons, cross-asset fast and ma) and the
     target clock are in the params too."""
     windows = cfg.windows or load_windows()
-    clock = TIME_WIDTH_MS.get(bar_type) if getattr(cfg, "market", "crypto") != "fx" else None
-    return partition_params(
-        asset=asset, bar_type=bar_type, start=first, end=last,
-        extra={
-            "stage": "dataset", "include_oi": cfg.include_oi, "voladj": cfg.voladj,
-            "clipped": cfg.clipped, "embargo_bars": int(embargo_n),
-            "horizons": list(windows.horizons), "xd_windows": [windows.fast, windows.ma],
-            "target_clock_ms": clock,
-            "cohort": cohort, "inputs": inputs,
-            "splits": [str(x) for x in (cfg.splits.train_end, cfg.splits.val_end, cfg.splits.oos_end)] if cfg.splits else None,
-        },
-    )
+    clock, closure_ms, span_ms = _target_clock(cfg, bar_type, windows)
+    extra = {
+        "stage": "dataset", "include_oi": cfg.include_oi, "voladj": cfg.voladj,
+        "clipped": cfg.clipped, "embargo_bars": int(embargo_n),
+        "horizons": list(windows.horizons), "xd_windows": [windows.fast, windows.ma],
+        "target_clock_ms": clock,
+        "cohort": cohort, "inputs": inputs,
+        "splits": [str(x) for x in (cfg.splits.train_end, cfg.splits.val_end, cfg.splits.oos_end)] if cfg.splits else None,
+    }
+    if getattr(cfg, "market", "crypto") == "fx":
+        # FX only, so crypto params (and crypto gold) are unchanged.
+        extra["target_closure_min_ms"] = closure_ms
+        extra["embargo_span_ms"] = span_ms
+    return partition_params(asset=asset, bar_type=bar_type, start=first, end=last, extra=extra)
+
+
+def _target_clock(cfg, bar_type: str, windows) -> tuple[int | None, int | None, int | None]:
+    """``(target clock width, closure hole, embargo clock span)`` of a gold fabric.
+
+    Time bars (crypto and FX) have clock-time horizons; event bars count bars. FX
+    targets are null when their horizon ends inside a market closure, and the FX
+    embargo covers at least ``max(calendar floor, longest horizon)`` of clock time,
+    since a bar count spans less clock time on full weekdays than across a weekend.
+    """
+    from pipeline.constants import FX_CLOSURE_MIN_MS
+
+    clock = TIME_WIDTH_MS.get(bar_type)
+    if getattr(cfg, "market", "crypto") != "fx" or clock is None:
+        return clock, None, None
+    floor_days, _max_days = load_embargo_policy()
+    span = max(int(floor_days) * DAY_MS, max(windows.horizons) * clock)
+    return clock, FX_CLOSURE_MIN_MS, span
 
 
 def nominal_bar_ms(cfg, asset: str, bar_type: str) -> int:
@@ -761,13 +779,14 @@ def write_dataset_month(cfg, assets: list[str], bar_type: str, year: int, month:
         df = todo[asset]
         first, last, _warm, _tail = ranges[asset]
         params = params_for[asset]
-        # Crypto time bars exist only where trades exist, so their horizon is clock
-        # time; event bars and FX (whose weekend close is not a quiet minute) count bars.
-        clock = TIME_WIDTH_MS.get(bar_type) if getattr(cfg, "market", "crypto") != "fx" else None
-        df = add_targets(df, windows.horizons, clipped=cfg.clipped, voladj=cfg.voladj, width_ms=clock)
+        # Time bars exist only where trades or quotes exist, so their horizon is clock
+        # time; event bars count bars. FX closures null the targets that end inside them.
+        clock, closure_ms, span_ms = _target_clock(cfg, bar_type, windows)
+        df = add_targets(df, windows.horizons, clipped=cfg.clipped, voladj=cfg.voladj, width_ms=clock,
+                         closure_min_ms=closure_ms)
         df = assign_split(df, splits)
         embargo_n = embargo_for[asset]
-        df = apply_embargo(df, embargo_n)
+        df = apply_embargo(df, embargo_n, min_span_ms=span_ms)
         df = add_universe_columns(df, asset, listings.get(asset))
         month_df = _in_month(df, first, last)
         if month_df.is_empty():

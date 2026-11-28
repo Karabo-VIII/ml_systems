@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from datetime import date, datetime, timezone
 
+import numpy as np
 import polars as pl
 
 from pipeline.constants import CLIP_H1, CLIP_OTHER, CONTRACT_VERSION
@@ -18,6 +19,7 @@ def add_targets(
     clipped: bool = False,
     voladj: bool = False,
     width_ms: int | None = None,
+    closure_min_ms: int | None = None,
 ) -> pl.DataFrame:
     """Uncapped forward returns. Nothing is filled with 0.
 
@@ -28,6 +30,15 @@ def add_targets(
     bar of the frame. Without it (event bars, FX) the target is ``h`` bars ahead
     and the last ``h`` rows stay null.
 
+    With ``closure_min_ms`` too (FX), a hole between two bars at least that long
+    (the weekend close, a holiday, an outage) is a market closure, which has no
+    price. A target whose horizon end ``t + h * width`` falls inside a closure
+    (after the last close before it, up to and including the reopen) is null:
+    the last close before the closure is not a price at that instant. Every
+    target gets ``target_crosses_close_{h}`` (1 when ``(t, t + h * width]``
+    touches a closure, so the return carries a gap; 0 otherwise; null where the
+    target is past the frame). It looks ahead and is a label, never a feature.
+
     ``voladj`` divides by future realized volatility over the next ``h`` bars.
     It is a label, never a feature.
     """
@@ -35,7 +46,9 @@ def add_targets(
         return df
     df = df.sort("ts_ms")
     last_ts = int(df["ts_ms"].max())
+    holes = closure_holes(df, closure_min_ms) if (width_ms and closure_min_ms) else None
     for h in horizons:
+        flag = None
         if width_ms:
             ahead = int(h) * int(width_ms)
             probe = df.select((pl.col("ts_ms") + ahead).alias("_tq"))
@@ -44,10 +57,23 @@ def add_targets(
             fwd_close = fwd.select(
                 pl.when(pl.col("_tq") <= last_ts).then(pl.col("_cf")).otherwise(None).alias("_cf")
             )["_cf"]
+            if holes is not None:
+                inside, crosses = closure_masks(df["ts_ms"].to_numpy(), int(h) * int(width_ms), *holes)
+                past = (df["ts_ms"].to_numpy() + int(h) * int(width_ms)) > last_ts
+                if inside.any():
+                    fwd_close = pl.select(
+                        pl.when(pl.lit(pl.Series(inside))).then(None).otherwise(pl.lit(fwd_close)).alias("_cf")
+                    )["_cf"]
+                flag = pl.Series(
+                    f"target_crosses_close_{h}",
+                    [None if p else int(c) for p, c in zip(past.tolist(), crosses.tolist())], dtype=pl.Int8,
+                )
             raw = (pl.lit(fwd_close) - pl.col("close")) / pl.col("close")
         else:
             raw = (pl.col("close").shift(-h) - pl.col("close")) / pl.col("close")
         df = df.with_columns(raw.alias(f"target_return_{h}"))
+        if flag is not None:
+            df = df.with_columns(flag)
         if clipped:
             cap = CLIP_H1 if h == 1 else CLIP_OTHER
             df = df.with_columns(
@@ -63,6 +89,36 @@ def add_targets(
                 fut.alias(f"target_vol_{h}"),
             ])
     return df
+
+
+def closure_holes(df: pl.DataFrame, min_ms: int) -> tuple[np.ndarray, np.ndarray]:
+    """Market closures of a sorted bar frame: ``(starts, ends)`` of every hole from a
+    bar's close (``ts_ms``) to the next bar's open (``ts_open_ms``) at least ``min_ms``
+    long. Starts and ends are both increasing (bars do not overlap)."""
+    ts = df["ts_ms"].to_numpy().astype(np.int64)
+    if len(ts) < 2:
+        return np.empty(0, np.int64), np.empty(0, np.int64)
+    nxt_open = (df["ts_open_ms"] if "ts_open_ms" in df.columns else df["ts_ms"]).to_numpy().astype(np.int64)[1:]
+    gap = nxt_open - ts[:-1]
+    keep = gap >= int(min_ms)
+    return ts[:-1][keep], nxt_open[keep]
+
+
+def closure_masks(ts: np.ndarray, ahead_ms: int, starts: np.ndarray, ends: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """For horizon ends ``e = ts + ahead_ms``: ``inside`` when ``start < e <= end`` for
+    some closure, and ``crosses`` when ``(ts, e]`` touches one (inside, or a closure
+    with ``start >= ts`` that has ended before ``e``)."""
+    ts = np.asarray(ts, dtype=np.int64)
+    e = ts + int(ahead_ms)
+    if len(starts) == 0:
+        z = np.zeros(len(ts), dtype=bool)
+        return z, z.copy()
+    k = np.searchsorted(starts, e, side="left") - 1
+    inside = (k >= 0) & (e <= ends[np.clip(k, 0, None)])
+    first = np.searchsorted(starts, ts, side="left")
+    done = np.searchsorted(ends, e, side="left")
+    crosses = inside | (done > first)
+    return inside, crosses
 
 
 def _utc_date(ts_ms: pl.Expr) -> pl.Expr:
@@ -82,11 +138,13 @@ def assign_split(df: pl.DataFrame, splits: Splits) -> pl.DataFrame:
     return df.with_columns(label.alias("split"))
 
 
-def apply_embargo(df: pl.DataFrame, embargo_bars: int) -> pl.DataFrame:
+def apply_embargo(df: pl.DataFrame, embargo_bars: int, *, min_span_ms: int | None = None) -> pl.DataFrame:
     """Drop ``embargo_bars`` at the tail of the earlier segment and the head of the later one.
 
-    The embargo is not shrunk to fit a short segment. Rows that fall inside it
-    are labelled ``embargo`` and belong to no training segment.
+    With ``min_span_ms`` (FX) the embargo also covers at least that much clock time on
+    each side of the edge: a bar count alone spans less clock time on a run of full
+    weekdays than across a weekend. The embargo is not shrunk to fit a short segment.
+    Rows that fall inside it are labelled ``embargo`` and belong to no training segment.
     """
     if df.is_empty() or embargo_bars <= 0 or "split" not in df.columns:
         return df
@@ -112,6 +170,18 @@ def apply_embargo(df: pl.DataFrame, embargo_bars: int) -> pl.DataFrame:
             flagged[k] = True
         for k in range(b0, min(b1, b0 + embargo_bars)):
             flagged[k] = True
+        if min_span_ms:
+            # Both sides are measured from the first bar of the later segment.
+            ts = df["ts_ms"]
+            edge = int(ts[b0])
+            for k in range(a1 - 1, a0 - 1, -1):
+                if edge - int(ts[k]) >= min_span_ms:
+                    break
+                flagged[k] = True
+            for k in range(b0, b1):
+                if int(ts[k]) - edge >= min_span_ms:
+                    break
+                flagged[k] = True
     return _apply_flag(df, flagged)
 
 
@@ -259,8 +329,6 @@ def symlog_is_finite(x: float) -> bool:
 
 
 from pathlib import Path
-
-import polars as pl
 
 from pipeline.partitions import list_partition_paths, load_partitions
 from pipeline.paths import default_data_root

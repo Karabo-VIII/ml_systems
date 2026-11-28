@@ -29,12 +29,12 @@ if str(_REPO) not in sys.path:
 
 from pipeline.bars import close_of, gaps_ms
 from pipeline.calendar import spans_fx_weekend
-from pipeline.constants import DAY_MS, STEADY_ON_WEEKDAYS, TIME_WIDTH_MS
+from pipeline.constants import DAY_MS, FX_CLOSURE_MIN_MS, STEADY_ON_WEEKDAYS, TIME_WIDTH_MS
 from pipeline.config import fx_pip, lag_ms, load_lags, whale_spec
 from pipeline.fetch_crypto import http_get, parse_klines
 from pipeline.features import (
-    compute_fx_features, funding_daily, load_whale_hists, metrics_daily, rows_to_frame,
-    summarize_day, trade_notional_hist, whale_threshold,
+    funding_daily, load_whale_hists, metrics_daily, rows_to_frame, summarize_day,
+    trade_notional_hist, whale_threshold,
 )
 from pipeline.paths import funding_path, fx_hour_path, klines_1m_path, metrics_path, trades_path
 from pipeline.symbols import canonical_instrument
@@ -1082,7 +1082,6 @@ def check_gaps(
                 )
             else:
                 first, last = _utc(int(bars["ts_ms"].min())), _utc(int(bars["ts_ms"].max()))
-                n_days = (last.date() - first.date()).days
                 # Close-labelled: first close to last close inclusive.
                 expected = int(bars.height)
                 report.add(
@@ -1245,9 +1244,12 @@ def check_asof_and_hand_features(
             import bisect
 
             series = df["target_return_1"].to_list()
-            # Crypto time bars: clock horizon (last close at or before ts + width).
-            # FX and event bars: the next bar.
-            clock_w = TIME_WIDTH_MS.get(bt) if not _is_fx(asset) else None
+            # Time bars: clock horizon (last close at or before ts + width). Event
+            # bars: the next bar. FX: no target when ts + width falls in a closure
+            # (a hole of FX_CLOSURE_MIN_MS or more after the last close, through the reopen).
+            clock_w = TIME_WIDTH_MS.get(bt)
+            fx = _is_fx(asset)
+            opens = df["ts_open_ms"].to_list() if "ts_open_ms" in df.columns else ts
             for i in range(len(close) - 1):
                 if not close[i] or close[i] <= 0:
                     continue
@@ -1260,8 +1262,16 @@ def check_asof_and_hand_features(
                     j = i + 1
                 if close[j] is None:
                     continue
-                expected = close[j] / close[i] - 1.0
+                closed = (fx and clock_w and ts[j] < t_q and j + 1 < len(ts)
+                          and opens[j + 1] - ts[j] >= FX_CLOSURE_MIN_MS and t_q <= opens[j + 1])
                 got = series[i]
+                if closed:
+                    if got is not None:
+                        ret_problems.append(f"{asset} target_return_1 {got} ends inside a closure at {_utc(ts[i]).isoformat()}")
+                    else:
+                        ret_ok += 1
+                    continue
+                expected = close[j] / close[i] - 1.0
                 if got is None:
                     ret_problems.append(f"{asset} target_return_1 null at {_utc(ts[i]).isoformat()}")
                 elif abs(got - expected) > 1e-10 * max(1.0, abs(expected)):

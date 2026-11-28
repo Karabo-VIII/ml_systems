@@ -10,9 +10,6 @@ import polars as pl
 from pipeline.constants import CONTRACT_VERSION
 from pipeline.io import file_sha256, params_hash, read_parquet_metadata
 from pipeline.paths import (
-    bars_month_path,
-    features_month_path,
-    gold_month_path,
     month_partition_name,
 )
 

@@ -215,11 +215,6 @@ is not emitted on fixed time bars.
 """
 
 
-import math
-
-import numpy as np
-import polars as pl
-
 from pipeline.constants import MARKET_COLUMNS
 from pipeline.config import Windows
 
@@ -532,11 +527,7 @@ D 00:00:00 UTC and the caller adds ``lag_ms = 86_400_000``.
 """
 
 
-import math
-from datetime import date, datetime, timezone
-
-import numpy as np
-import polars as pl
+from datetime import datetime, timezone
 
 from pipeline.constants import DAY_MS
 

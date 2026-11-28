@@ -600,3 +600,130 @@ def test_fx_tick_reader_keeps_the_shipped_order_of_ticks_sharing_a_millisecond(t
     shipped = pl.concat(frames)["mid"].to_numpy()
     assert np.array_equal(fx.read_fx_ticks(tmp_path, "EURUSD", day, day)["mid"].to_numpy(), shipped)
     assert np.array_equal(_read_fx_ticks(tmp_path, "EURUSD", [day])["mid"].to_numpy(), shipped)
+
+
+# --- amendment 1: FX targets do not span market closures; FX embargo in clock time -------
+
+def _fx_hours(stamps_utc: list[datetime], closes: list[float]) -> pl.DataFrame:
+    """1h FX bars closing at ``stamps_utc``."""
+    ts = [int(s.timestamp() * 1000) for s in stamps_utc]
+    return pl.DataFrame({"ts_open_ms": [t - 3_600_000 for t in ts], "ts_ms": ts, "close": closes})
+
+
+def _weekend_frame() -> pl.DataFrame:
+    # Friday 2020-03-06 bars closing 18:00..22:00 UTC (the close is 22:00 in US winter),
+    # then the Sunday 2020-03-08 reopen at 21:00 UTC (US summer), bars closing 22:00..02:00.
+    fri = [datetime(2020, 3, 6, h, tzinfo=timezone.utc) for h in range(18, 23)]
+    sun = [datetime(2020, 3, 8, 22, tzinfo=timezone.utc) + timedelta(hours=k) for k in range(5)]
+    closes = [1.1300, 1.1310, 1.1290, 1.1306, 1.1284, 1.1351, 1.1387, 1.1388, 1.1360, 1.1429]
+    return _fx_hours(fri + sun, closes)
+
+
+def test_fx_friday_close_target_is_null_not_the_weekend_gap():
+    from pipeline.constants import FX_CLOSURE_MIN_MS
+    from pipeline.dataset import add_targets
+
+    out = add_targets(_weekend_frame(), (1, 4, 64), width_ms=3_600_000, closure_min_ms=FX_CLOSURE_MIN_MS)
+    t1, x1 = out["target_return_1"].to_list(), out["target_crosses_close_1"].to_list()
+    # Friday 18:00 -> 19:00 is an ordinary clock-time target.
+    assert t1[0] == pytest.approx(1.1310 / 1.1300 - 1) and x1[0] == 0
+    # Friday 21:00 -> 22:00 ends on the last Friday close: defined.
+    assert t1[3] == pytest.approx(1.1284 / 1.1306 - 1) and x1[3] == 0
+    # The last Friday bar (22:00): 23:00 is inside the weekend close. Null, flagged.
+    assert t1[4] is None and x1[4] == 1
+    # Sunday bars are ordinary again; the last one is past the frame.
+    assert t1[5] == pytest.approx(1.1387 / 1.1351 - 1) and x1[5] == 0
+    assert t1[-1] is None and x1[-1] is None
+    # h=4 from Friday 18:00 ends at 22:00 (the last close): defined; from 19:00 it ends
+    # Saturday 23:00, inside the close: null.
+    t4 = out["target_return_4"].to_list()
+    assert t4[0] == pytest.approx(1.1284 / 1.1300 - 1) and t4[1] is None
+    # h=64 from Friday 18:00 ends Tuesday 10:00, past this frame: null; nothing filled.
+    assert out["target_return_64"].null_count() == out.height
+
+
+def test_fx_target_spanning_a_closure_keeps_its_value_and_is_flagged():
+    from pipeline.constants import FX_CLOSURE_MIN_MS
+    from pipeline.dataset import add_targets, closure_holes, closure_masks
+
+    df = _weekend_frame()
+    starts, ends = closure_holes(df, FX_CLOSURE_MIN_MS)
+    assert len(starts) == 1  # one closure: Friday 22:00 close to the Sunday 21:00 open
+    assert starts[0] == int(datetime(2020, 3, 6, 22, tzinfo=timezone.utc).timestamp() * 1000)
+    assert ends[0] == int(datetime(2020, 3, 8, 21, tzinfo=timezone.utc).timestamp() * 1000)
+    ts = df["ts_ms"].to_numpy()
+    # 48h from Friday 22:00 ends Sunday 22:00, after the reopen: spans the closure.
+    inside, crosses = closure_masks(ts, 48 * 3_600_000, starts, ends)
+    assert not inside[4] and crosses[4]
+    # Exactly at the reopen instant (47h): no price yet, inside.
+    inside, _ = closure_masks(ts, 47 * 3_600_000, starts, ends)
+    assert inside[4]
+    out = add_targets(df, (48,), width_ms=3_600_000, closure_min_ms=FX_CLOSURE_MIN_MS)
+    assert out["target_return_48"][4] == pytest.approx(1.1351 / 1.1284 - 1)
+    assert out["target_crosses_close_48"][4] == 1
+
+
+def test_crypto_targets_are_unchanged_by_the_fx_closure_rule():
+    from pipeline.dataset import add_targets
+
+    df = _weekend_frame()
+    out = add_targets(df, (1,), width_ms=3_600_000)  # no closure_min_ms: crypto
+    assert "target_crosses_close_1" not in out.columns
+    assert out["target_return_1"][4] == pytest.approx(1.1284 / 1.1284 - 1)  # the old stale value
+
+
+def test_fx_embargo_covers_its_clock_span_on_full_weekdays():
+    from pipeline.dataset import apply_embargo
+
+    # 1h bars Monday 2020-01-06 .. Friday, split on Wednesday 00:00: a 10-bar embargo
+    # alone is 10 hours; a 2-day clock span must flag 48 bars on each side.
+    t0 = datetime(2020, 1, 6, 1, tzinfo=timezone.utc)
+    ts = [int((t0 + timedelta(hours=k)).timestamp() * 1000) for k in range(4 * 24)]
+    edge = int(datetime(2020, 1, 8, tzinfo=timezone.utc).timestamp() * 1000)
+    df = pl.DataFrame({"ts_ms": ts, "split": ["train" if t < edge else "val" for t in ts]})
+    by_bars = apply_embargo(df, 10)
+    assert by_bars["split"].to_list().count("embargo") == 20
+    by_clock = apply_embargo(df, 10, min_span_ms=2 * DAY_MS)
+    flagged = by_clock.filter(pl.col("split") == "embargo")["ts_ms"]
+    # Both sides measured from the edge: train bars after edge - 2d, val bars before edge + 2d.
+    assert int(flagged.min()) == edge - 2 * DAY_MS + 3_600_000
+    assert int(flagged.max()) == edge + 2 * DAY_MS - 3_600_000
+    assert flagged.len() == 47 + 48
+
+
+def test_fx_gold_nulls_the_friday_close_target_and_validates(tmp_path):
+    """End to end on synthetic EURUSD ticks over a weekend: gold has clock targets, the
+    last Friday bar's target is null, and the independent hand-feature check agrees."""
+    from pipeline.orchestrator import RunConfig, run
+    from pipeline.paths import fx_hour_path, gold_month_path
+    from pipeline.io import atomic_write_parquet
+    from fixtures import small_windows
+
+    rng = np.random.default_rng(3)
+    px = 1.13
+    hours = [datetime(2020, 3, 6, h, tzinfo=timezone.utc) for h in range(12, 22)]
+    hours += [datetime(2020, 3, 8, h, tzinfo=timezone.utc) for h in range(21, 24)]
+    hours += [datetime(2020, 3, 9, h, tzinfo=timezone.utc) for h in range(0, 12)]
+    for h0 in hours:
+        offs = np.sort(rng.integers(0, 3_600_000, 200))
+        mids = px * np.exp(np.cumsum(rng.normal(0, 2e-5, 200)))
+        px = float(mids[-1])
+        ticks = pl.DataFrame({"ts_ms": int(h0.timestamp() * 1000) + offs, "bid": mids - 5e-5, "ask": mids + 5e-5})
+        ticks = ticks.with_columns(((pl.col("bid") + pl.col("ask")) / 2).alias("mid"),
+                                   (pl.col("ask") - pl.col("bid")).alias("spread"))
+        atomic_write_parquet(ticks, fx_hour_path(tmp_path, "EURUSD", h0.date(), h0.hour),
+                             schema_name="fx_ticks_v1", params={"synthetic": True})
+    cfg = RunConfig(start=date(2020, 3, 6), end=date(2020, 3, 9), assets=["EURUSD"], market="fx",
+                    stages=["bars", "features", "dataset"], bar_types=["time_1h"], data_root=tmp_path,
+                    windows=small_windows())
+    assert run(cfg) == 0
+    g = pl.read_parquet(gold_month_path(tmp_path, "time_1h", "EURUSD", 2020, 3)).sort("ts_ms")
+    fri_last = int(datetime(2020, 3, 6, 22, tzinfo=timezone.utc).timestamp() * 1000)
+    row = g.filter(pl.col("ts_ms") == fri_last)
+    assert row["target_return_1"][0] is None and row["target_crosses_close_1"][0] == 1
+    mid_week = g.filter(pl.col("ts_ms") == fri_last - 3_600_000)
+    assert mid_week["target_return_1"][0] is not None and mid_week["target_crosses_close_1"][0] == 0
+    from pipeline.validate_run import run_validation
+    rep = run_validation(tmp_path, assets=["EURUSD"], start=cfg.start, end=cfg.end, market="fx", skip_network=True)
+    hand = [c for c in rep.checks if c.name == "hand_features"]
+    assert hand and hand[0].severity == "PASS", hand[0].detail if hand else rep.checks

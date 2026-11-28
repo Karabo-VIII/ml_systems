@@ -14,7 +14,6 @@ from pipeline.calendar import spans_fx_weekend
 from pipeline.constants import (
     BTC_MAX_GAP_MS,
     CONSTANT_ALLOW,
-    MARKET_COLUMNS,
     STEADY_ON_WEEKDAYS,
     TIME_WIDTH_MS,
 )
@@ -304,9 +303,7 @@ def gate_asof_control(base: pl.DataFrame, feature: pl.DataFrame, lag_ms: int, va
     if base.is_empty() or feature.is_empty():
         return GateResult("asof", "warn", "empty as-of control")
     joined = asof_join_knowable(base, feature, [value_col], lag_ms)
-    feat = feature.select(["ts_ms", value_col]).rename({"ts_ms": "_event"})
     # For every attached value, find the event time and check knowable <= bar ts.
-    check = joined.select(["ts_ms", value_col]).join(feat, on=value_col, how="left")
     # A value may match several events; the join above is not the as-of. Re-check directly:
     events = feature.select([
         pl.col("ts_ms").alias("event_ms"),

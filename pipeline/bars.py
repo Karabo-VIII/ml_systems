@@ -143,8 +143,8 @@ def _side_sums(prefix: str = "") -> list[pl.Expr]:
     qty = pl.col(f"{prefix}qty") if prefix else pl.col("qty")
     usd = pl.col("_usd")
     return [
-        pl.col("qty").filter(~maker).sum().fill_null(0.0).alias("buy_volume"),
-        pl.col("qty").filter(maker).sum().fill_null(0.0).alias("sell_volume"),
+        qty.filter(~maker).sum().fill_null(0.0).alias("buy_volume"),
+        qty.filter(maker).sum().fill_null(0.0).alias("sell_volume"),
         usd.filter(~maker).sum().fill_null(0.0).alias("buy_usd"),
         usd.filter(maker).sum().fill_null(0.0).alias("sell_usd"),
     ]
