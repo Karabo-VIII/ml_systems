@@ -1,0 +1,31 @@
+# ADDENDUM TO THE 2023 FREEZE -- the entry and exit study.
+#
+# config/static_exits_v1.yaml says: every (entry, timeframe, item) cell that
+# carries both marks and whose entry carries goes to the unread year, written
+# down before that year is read; none is picked by hand. One entry carried
+# (rsi2_pullback at 30m, four of seven items), so four cells go.
+#
+# Written from runs/surface/static_exits_v1 after the pipeline session's blind
+# recompute of every trip agreed. 2023 is NOT fetched and NOT read. Whether it
+# is read is the owner's decision. If it is, these four are scored on 2023 in
+# the same sitting as config/static_sealed_2023_freeze.yaml, with the same
+# marks (timing skill p <= 0.10, and timing that pays its costs against
+# holding for the same time in the market).
+
+id: static_sealed_2023_exits
+frozen_utc: "2026-11-29"
+status: frozen, not read
+from: config/static_exits_v1.yaml
+rule: entries_carry (at least 4 of 7 items pass the three-year rule) AND the cell itself passes
+cadence: time_30m
+instruments: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
+specs:
+  - {rule: rsi2_pullback, params: {trend: 200, rsi_n: 2, lo: 10, exit_n: 5}, cadence: time_30m, entry: edge, exits: [{kind: time_stop, bars: 12}]}
+  - {rule: rsi2_pullback, params: {trend: 200, rsi_n: 2, lo: 10, exit_n: 5}, cadence: time_30m, entry: edge, exits: [{kind: time_stop, bars: 96}, {kind: trail_atr, n: 22, k: 3.0}]}
+  - {rule: rsi2_pullback, params: {trend: 200, rsi_n: 2, lo: 10, exit_n: 5}, cadence: time_30m, entry: edge, exits: [{kind: time_stop, bars: 48}, {kind: target_atr, n: 22, k: 3.0}, {kind: stop_atr, n: 22, k: 1.5}]}
+  - {rule: rsi2_pullback, params: {trend: 200, rsi_n: 2, lo: 10, exit_n: 5}, cadence: time_30m, entry: edge, exits: [{kind: time_stop, bars: 24}, {kind: target_atr, n: 22, k: 1.5}, {kind: stop_atr, n: 22, k: 3.0}]}
+spec_ids:
+  - rsi2_pullback(200,2,10,5)|time_30m|entry[edge]|exit[time_stop(12)]
+  - rsi2_pullback(200,2,10,5)|time_30m|entry[edge]|exit[time_stop(96)]|exit[trail_atr(22,3)]
+  - rsi2_pullback(200,2,10,5)|time_30m|entry[edge]|exit[time_stop(48)]|exit[target_atr(22,3)]|exit[stop_atr(22,1.5)]
+  - rsi2_pullback(200,2,10,5)|time_30m|entry[edge]|exit[time_stop(24)]|exit[target_atr(22,1.5)]|exit[stop_atr(22,3)]

@@ -287,7 +287,10 @@ The trip table (`strategy/trips.py`) keeps one row per round trip and one per sp
 ```bash
 python -m strategy.surface --declaration config/static_exits_v1.yaml
 python -m strategy.trips --declaration config/static_exits_v1.yaml
+python -m strategy.round4 report      # docs/STRATEGY_STATIC_V4.md
 ```
+
+Results: `docs/STRATEGY_STATIC_V4.md`.
 
 ## Files
 
@@ -312,3 +315,4 @@ python -m strategy.trips --declaration config/static_exits_v1.yaml
 | `config/static_sealed_2023_*.yaml` | The year held back: the freeze and the declared, unrun parts of its one read |
 | `strategy/orders.py` | The order plan between a paper book and an account |
 | `strategy/trips.py`, `config/static_exits_v1.yaml` | The trip table, and the declaration of the entry and exit study |
+| `strategy/round4.py`, `config/static_sealed_2023_exits.yaml` | Round-four analysis and results document, and the cells it adds to the 2023 freeze |
