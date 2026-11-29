@@ -52,6 +52,10 @@ def test_spec_round_trips_and_names_itself():
                 {"rule": "roc", "params": {"n": 5}, "cadence": "time_5m", "exits": [{"kind": "moon"}]},
                 {"rule": "roc", "params": {"n": 5}, "cadence": "time_5m", "exits": [{"kind": "time_stop"}]},
                 {"rule": "roc", "params": {"n": 5}, "cadence": "time_5m", "typo": 1},
+                {"rule": "roc", "params": {"length": 5}, "cadence": "time_5m"},                                  # a misspelled setting
+                {"rule": "rsi2_pullback", "params": {"trend": 200, "n": 2, "lo": 10, "exit_n": 5}, "cadence": "time_5m"},
+                {"rule": "roc", "params": {"n": 5}, "cadence": "time_5m", "gates": [{"rule": "price_sma", "params": {"len": 9}}]},
+                {"rule": "vote", "params": {"enter": 0.5, "exit": 0.5}, "cadence": "time_5m", "members": [{"rule": "roc", "params": {}}]},
                 {"rule": "roc", "params": {"n": 5}, "cadence": "time_5m", "side": "long_short", "confirm": 2}):
         with pytest.raises((KeyError, ValueError)):
             sp.from_dict(bad)

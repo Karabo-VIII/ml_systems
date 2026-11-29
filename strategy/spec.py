@@ -277,6 +277,16 @@ class Spec:
         return d
 
 
+def _check_params(rule_name: str, params: dict, where: str) -> None:
+    """A rule's settings must be exactly the keyword arguments of its
+    function. The id is built from the values only, so a misspelled name
+    would otherwise keep a correct-looking id and fail only when evaluated."""
+    import inspect
+    want = list(inspect.signature(rules.RULES[rule_name].fn).parameters)[1:]
+    if set(params) != set(want):
+        raise KeyError(f"{where} {rule_name} takes {want}, got {sorted(params)}")
+
+
 def from_dict(d: dict, side: str | None = None) -> Spec:
     """Read and check one spec. ``side`` is the book's default."""
     known = {"rule", "params", "cadence", "side", "confirm", "gates", "hold", "exits", "universe", "members", "entry"}
@@ -285,6 +295,8 @@ def from_dict(d: dict, side: str | None = None) -> Spec:
         raise KeyError(f"unknown spec keys {sorted(extra)}")
     if d["rule"] not in BUILT_IN and d["rule"] not in rules.RULES:
         raise KeyError(f"rule {d['rule']} is not in strategy/rules.py")
+    if d["rule"] not in BUILT_IN:
+        _check_params(d["rule"], d.get("params") or {}, "rule")
     universe = tuple(d.get("universe") or ())
     if d["rule"] == XS_RANK:
         pr = d.get("params") or {}
@@ -300,6 +312,7 @@ def from_dict(d: dict, side: str | None = None) -> Spec:
         for m in members:
             if m["rule"] not in rules.RULES:
                 raise KeyError(f"vote member {m['rule']} is not in strategy/rules.py")
+            _check_params(m["rule"], m["params"], "vote member")
     elif members:
         raise KeyError("only vote takes members")
     if d["cadence"] not in _SHORT:
@@ -316,6 +329,8 @@ def from_dict(d: dict, side: str | None = None) -> Spec:
             raise KeyError("only a breadth gate takes a universe")
         elif g["rule"] not in rules.RULES:
             raise KeyError(f"gate rule {g['rule']} is not in strategy/rules.py")
+        else:
+            _check_params(g["rule"], g.get("params") or {}, "gate")
         if g.get("cadence") and g["cadence"] not in _SHORT:
             raise KeyError(f"unknown gate timeframe {g['cadence']}")
         gates.append(Gate(g["rule"], dict(g.get("params") or {}), g.get("cadence"), g.get("instrument"), float(g.get("roll") or 0.0),
