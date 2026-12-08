@@ -15,7 +15,14 @@ import numpy as np
 import polars as pl
 from numpy.lib.stride_tricks import sliding_window_view
 
-_CHUNK = 200_000
+# Windowed numpy indicators work on blocks of rows, sized so one block holds
+# at most _BLOCK_CELLS window cells (about 32 MB of float64), whatever the
+# window length. A fixed row count blew up memory on long windows.
+_BLOCK_CELLS = 4_000_000
+
+
+def _rows_per_block(width: int) -> int:
+    return max(1, _BLOCK_CELLS // width)
 
 
 def _ser(x: np.ndarray) -> pl.Series:
@@ -164,8 +171,9 @@ def rolling_mad(x: np.ndarray, n: int) -> np.ndarray:
     out = np.full(x.shape, np.nan)
     if x.size < n:
         return out
-    for start in range(0, x.size - n + 1, _CHUNK):
-        stop = min(start + _CHUNK, x.size - n + 1)
+    rows = _rows_per_block(n)
+    for start in range(0, x.size - n + 1, rows):
+        stop = min(start + rows, x.size - n + 1)
         win = sliding_window_view(x[start : stop + n - 1], n)
         m = win.mean(axis=1, keepdims=True)
         out[start + n - 1 : stop + n - 1] = np.abs(win - m).mean(axis=1)
@@ -187,8 +195,9 @@ def bars_since_extreme(x: np.ndarray, n: int, kind: str) -> np.ndarray:
     w = n + 1
     if x.size < w:
         return out
-    for start in range(0, x.size - w + 1, _CHUNK):
-        stop = min(start + _CHUNK, x.size - w + 1)
+    rows = _rows_per_block(w)
+    for start in range(0, x.size - w + 1, rows):
+        stop = min(start + rows, x.size - w + 1)
         win = sliding_window_view(x[start : stop + w - 1], w)[:, ::-1]
         idx = np.argmax(win, axis=1) if kind == "max" else np.argmin(win, axis=1)
         bad = ~np.isfinite(win).all(axis=1)

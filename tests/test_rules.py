@@ -187,6 +187,23 @@ def test_latch_and_hold():
     assert ind.hold_n(trig, 3).tolist() == [False, True, True, True, False, False, True, True]
 
 
+def test_windowed_indicators_give_the_same_values_whatever_the_block_size(monkeypatch):
+    """rolling_mad and bars_since_extreme work on blocks of rows sized by a
+    memory budget; the block size must not change a single value."""
+    rng = np.random.default_rng(3)
+    x = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 2_000)))
+    x[[50, 700, 1_500]] = np.nan
+    xt = np.round(x, 0)                      # ties for the extreme
+    for n in (5, 64, 999):
+        want = (ind.rolling_mad(x, n), ind.bars_since_extreme(xt, n, "max"), ind.bars_since_extreme(xt, n, "min"))
+        for cells in (1, n + 1, 3 * n + 7):   # one row per block, one window, a few rows
+            monkeypatch.setattr(ind, "_BLOCK_CELLS", cells)
+            got = (ind.rolling_mad(x, n), ind.bars_since_extreme(xt, n, "max"), ind.bars_since_extreme(xt, n, "min"))
+            for a, b in zip(want, got):
+                assert np.array_equal(a, b, equal_nan=True)
+    assert ind._rows_per_block(10**9) == 1
+
+
 def test_indicators_match_plain_loops():
     g = np.random.default_rng(11)
     c = 50.0 + np.cumsum(g.normal(0, 1, 300))
