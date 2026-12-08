@@ -1,6 +1,6 @@
 # Strategy book: how we build, judge and choose strategies
 
-**Status (2026-12-07, corrected 2026-12-08).** This book replaces "one yearly number per rule" as the way strategies are judged. It sets out the atomic view the owner asked for, records what the first test of that view found on the three largest coins in 2020, and states the working strategy and the tests it still has to pass. Earlier results (`docs/STRATEGY_STATIC_*.md`) stay valid as records; where they pooled years, coins or families, read them as bundles.
+**Status (2026-12-07; corrected and extended 2026-12-08).** This book replaces "one yearly number per rule" as the way strategies are judged. It sets out the atomic view the owner asked for, records what that view found on the three largest coins in 2020, 2021 and 2022 and how the results were checked against the live Binance feed, and states the working strategy and the tests it still has to pass. Earlier results (`docs/STRATEGY_STATIC_*.md`) stay valid as records; where they pooled years, coins or families, read them as bundles.
 
 Binding constraints are unchanged:
 - crypto spot, long or cash, no leverage;
@@ -45,135 +45,221 @@ Buy and hold is 1.00 / 1.00 and whatever the sideways stretches gave. A long-onl
 
 The real result is placed between them.
 
-## 2. What the first test found (BTC, ETH, BNB, 2020)
+## 2. What the test found (BTC, ETH, BNB, 2020 to 2022)
 
-Scope:
+Scope, the same in every year:
 - 6,499 distinct settings: 54 trend rules (moving average, oscillator, breakout, volume) x 9 clock lookbacks x 3 fast/slow ratios x 10 bar sizes from 5m to 1d, each counted once per bar size;
 - each also run with a sideways filter;
 - 12 coin flips per bar size;
-- scored on each bar size's own phase map, then in two-week walk-forward slots.
+- scored on each bar size's own phase map, then in 25 two-week walk-forward slots from the first Monday of the year.
 
-**Recompute.** The pipeline session recomputed sections 2.1, 2.2 and 2.5 blind from their written definitions. It caught two things:
-- the first version of this book counted a setting reached from two textbook settings of one rule twice (7,580 instead of 6,499); every table here is the corrected one;
-- ties at the cut in 2.5 (below).
+2020 was run first and section 3's first working strategy was written on it alone. 2021 and 2022 were run afterwards, with five hypotheses declared before any result was read (2.8).
 
-With both fixed, every cell from 30m to 1d is identical in the two implementations. At 15m two cells differ by 1 to 3 points. The 5m rows are still being recomputed.
+Holding the coins: 2020 +302% / +470% / +172% (BTC / ETH / BNB), 2021 +60% / +399% / +1270%, 2022 -64% / -67% / -52%.
 
-The year was a bull year (held: +302%, +470%, +172%), so results that depend on being in the market are flattered.
+**Recompute.** The pipeline session recomputed sections 2.1, 2.2 and 2.5 blind for all three years from their written definitions (15m to 1d; 5m in 2020). Every cell is now identical in the two implementations. On the way it caught five things, all fixed in every table here:
+- a setting reached from two textbook settings of one rule was counted twice (7,580 settings instead of 6,499);
+- ties at the cut in 2.5 (below);
+- 25 of the 2020 tasks (Aroon and CCI at 16 to 64 days on 5m and 15m bars) had been dropped: an indicator ran out of memory and the runner swallowed the error. The indicator is fixed and the runner now counts failures out loud;
+- the phase map of 2020 and 2021 read up to two months past the year end, which 2022 cannot (2023 is sealed). The map now stops at the year end in every year: the last, open leg takes its size label up to its extreme, and the bars after the extreme stay unlabelled;
+- where a coin has no up (or down) leg at a bar size, its share is undefined: the coin median is then taken over the coins that have one, marked (2c).
+
+Conventions: a median of year results is taken on log results and then converted; the worst tenth is the mean of the lowest 7 of the 75 coin-slots.
 
 ### 2.1 Clock time, not bar size, decides the result
 
-Median year result by lookback, median of the three coins:
+Median year result by lookback, median of the three coins (the other bar sizes lie between these rows):
 
-| Bar | 6h | 12h | 1d | 2d | 4d | 8d | 16d | 32d | 64d |
-|---|---|---|---|---|---|---|---|---|---|
-| 5m | -92% | -65% | +2% | +99% | +137% | +136% | +171% | +242% | +172% |
-| 15m | -91% | -63% | +15% | +102% | +131% | +154% | +180% | +253% | +175% |
-| 1h | -74% | -45% | +11% | +100% | +137% | +155% | +183% | +254% | +180% |
-| 4h | | | +50% | +103% | +127% | +151% | +194% | +271% | +196% |
-| 1d | | | | | +111% | +123% | +174% | +246% | +182% |
+| Year | Bar | 6h | 12h | 1d | 2d | 4d | 8d | 16d | 32d | 64d |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2020 | 5m | -92% | -65% | +2% | +99% | +137% | +136% | +171% | +241% | +170% |
+| 2020 | 1h | -74% | -45% | +11% | +100% | +137% | +155% | +183% | +254% | +180% |
+| 2020 | 4h | | | +50% | +103% | +127% | +151% | +194% | +271% | +196% |
+| 2020 | 1d | | | | | +111% | +123% | +174% | +246% | +182% |
+| 2021 | 5m | -92% | -60% | +11% | +70% | +51% | +112% | +156% | +225% | +223% |
+| 2021 | 1h | -76% | -19% | +41% | +80% | +95% | +138% | +187% | +249% | +258% |
+| 2021 | 4h | | | +23% | +78% | +78% | +120% | +185% | +252% | +255% |
+| 2021 | 1d | | | | | +54% | +132% | +176% | +231% | +246% |
+| 2022 | 5m | -98% | -86% | -68% | -61% | -37% | -28% | -28% | -26% | -33% |
+| 2022 | 1h | -92% | -78% | -61% | -57% | -34% | -26% | -25% | -25% | -32% |
+| 2022 | 4h | | | -55% | -45% | -31% | -25% | -25% | -26% | -28% |
+| 2022 | 1d | | | | | -23% | -22% | -22% | -27% | -28% |
 
-The rows are nearly the same. A trend rule with a lookback of a few weeks does about as well on 5m bars as on 1d bars. **"5m and 15m lose everywhere" (rounds one to four) was a statement about the textbook lookbacks, which are a few hours at 5m, not about the bar size.** Lookbacks under a day lose on every bar size. In 2020 the best lookback was about 32 days on every bar size; that is one bull year, and the falling year 2022 decides whether it holds.
+Within a year the rows are nearly the same: a trend rule with a lookback of a few weeks does about as well on 5m bars as on 1d bars. **"5m and 15m lose everywhere" (rounds one to four) was a statement about the textbook lookbacks, which are a few hours at 5m, not about the bar size.** Lookbacks under a day lose on every bar size in every year.
 
-### 2.2 The trend rules do catch trends; the losses are in sideways stretches
+The best lookback fell in 16 to 64 days on 10 of 10 bar sizes in 2020 and 2021 and on 8 of 10 in 2022 (at 15m and 30m, 8 days beat 32 days by under a point). In 2022 every cell loses; lookbacks of 8 to 64 days lose least (-19% to -34%, against -64% for holding the median coin). This plateau is the one finding that held in all three years.
+
+### 2.2 The trend rules catch trends; the losses are in sideways stretches
 
 Median profile per bar size (all lookbacks):
 
-| Bar | Kept | Took | Sideways P&L | Coin flips: kept / took / sideways |
-|---|---|---|---|---|
-| 5m | 0.55 | 0.50 | -65% | 0.40 / 0.59 / -84% |
-| 1h | 0.57 | 0.45 | -56% | 0.42 / 0.52 / -44% |
-| 4h | 0.61 | 0.34 | -47% | 0.46 / 0.69 / -29% |
-| 8h | 0.60 | 0.26 | -23% | 0.52 / 0.37 / -20% |
-| 1d | 0.54 | 0.28 | -12% | 0.52 / 0.75 / -6% |
+| Year | Bar | Kept | Took | Sideways P&L | Coin flips: kept / took / sideways |
+|---|---|---|---|---|---|
+| 2020 | 5m | 0.55 | 0.50 | -65% | 0.40 / 0.59 / -84% |
+| 2020 | 1h | 0.57 | 0.45 | -53% | 0.42 / 0.52 / -43% |
+| 2020 | 4h | 0.61 | 0.34 | -47% | 0.45 / 0.69 / -29% |
+| 2020 | 8h | 0.60 | 0.26 | -23% | 0.51 / 0.37 / -20% |
+| 2020 | 1d | 0.54 | 0.28 | -10% | 0.51 / 0.75 / -6% |
+| 2021 | 5m | 0.52 | 0.44 | -53% | 0.42 / 0.56 / -72% |
+| 2021 | 1h | 0.53 | 0.43 | -72% | 0.49 / 0.52 / -55% |
+| 2021 | 4h | 0.58 | 0.43 | -44% | 0.50 / 0.63 / -16% |
+| 2021 | 8h | 0.63 | 0.41 | -56% | 0.60 / 0.60 / -41% |
+| 2021 | 1d | 0.65 | 0.51 (2c) | -47% | 0.44 / 0.28 (2c) / -34% |
+| 2022 | 5m | 0.40 | 0.37 | -52% | 0.37 / 0.61 / -70% |
+| 2022 | 1h | 0.39 | 0.33 | -31% | 0.44 / 0.56 / -4% |
+| 2022 | 4h | 0.44 | 0.31 | -16% | 0.51 / 0.54 / +13% |
+| 2022 | 8h | 0.43 | 0.30 | +0% | 0.46 / 0.57 / +31% |
+| 2022 | 1d | 0.39 (2c) | 0.28 | +0% | 0.54 (2c) / 0.42 / +12% |
 
-On every bar size the trend rules keep more of the up legs than random entries, and sit through less of the down legs. They lose more than random entries in sideways stretches: that is the cost of a trend rule, and the place to improve. Longer lookbacks cut the sideways loss (on 1h bars: -74% at 6h, -29% at 64 days).
+- **Down legs:** the trend rules sit through less of them than the coin flips on every bar size in 2020 and 2022, and on 5m to 8h in 2021. The exceptions (2021 at 12h and 1d) rest on 4 and 2 down legs over three coins.
+- **Up legs:** they keep more than the coin flips in 2020 and 2021, but less in 2022 on 9 of 10 bar sizes. In a falling year the up legs are short rallies, which a trend rule enters late.
+- **Sideways:** they lose more than random entries in most cells. That is the cost of a trend rule, and the place to improve. Longer lookbacks cut it (2020 on 1h bars: -74% at 6h, -27% at 64 days).
 
-By family:
-- breakout rules take the least of down legs (0.16 to 0.39) but also keep the least of up legs;
-- moving-average rules keep the most (0.56 to 0.63).
+By family (2020): breakout rules take the least of down legs (0.16 to 0.39) but also keep the least of up legs; moving-average rules keep the most (0.56 to 0.63).
+
+Up and down leg counts, summed over the three coins (up | down): 2020 4h 31 | 11, 8h 18 | 5, 1d 8 | 3; 2021 4h 24 | 18, 8h 16 | 8, 1d 11 | 2; 2022 4h 20 | 27, 8h 8 | 17, 1d 2 | 6. On slow bars a share rests on a handful of legs.
 
 ### 2.3 Settings rank alike across coins on fast bars, less so on slow ones
 
 Rank correlation of the settings' year results between coins:
-- 0.79 to 0.89 on 5m to 1h bars;
-- 0.39 to 0.77 on 4h to 1d bars, where a year holds few trades and luck weighs more.
 
-On the three largest coins, one setting can serve every coin. The 30 other coins of round three showed weaker trend skill, so this is checked coin by coin before it is relied on.
+| Year | 5m to 1h | 4h to 1d |
+|---|---|---|
+| 2020 | 0.79 to 0.89 | 0.39 to 0.77 |
+| 2021 | 0.76 to 0.89 | 0.44 to 0.72 |
+| 2022 | 0.73 to 0.85 | 0.18 to 0.66 |
+
+On the three largest coins one setting can serve every coin on fast bars. On slow bars a year holds few trades and luck weighs more. Round three found weaker trend skill on 30 other coins, so this is checked coin by coin (section 6).
 
 ### 2.4 The first sideways filter failed, and why
 
 Filter: stand aside unless the efficiency ratio (net move over path length) over the setting's own lookback is at least 0.25. Results:
 - on 5m to 1h bars it kept the strategies out of the market almost entirely: over a long lookback counted in small bars the path is long, so the ratio never reaches 0.25;
-- on 1d bars it cut the sideways loss (-8% against -12%) and the down legs taken (0.16 against 0.28), but halved the up legs kept (0.26 against 0.56), and the year fell from +164% to +76%.
+- on 1d bars in 2020 it cut the sideways loss (-8% against -10%) and the down legs taken (0.16 against 0.28), but halved the up legs kept (0.26 against 0.54), and the year fell from +161% to +70%.
 
 Lesson: a filter has to be scaled like everything else (in clock time or ATR, not a fixed number on bars), and it has to be judged on all three phase numbers, not on the sideways one alone.
 
 ### 2.5 Choosing in real time: two-week slots
 
-Every 14 days from 6 January 2020:
+Every 14 days:
 - rank the settings of one bar size by their mean result on the three coins over the trailing L days;
 - hold the top 1, or the top 5 as equal sleeves, for 14 days on each coin, charging the switch;
 - **tie rule:** settings that tie at the cut are taken whole, with equal weight, so the pick does not depend on the order of a list.
 
-There were 25 slots x 3 coins.
+The **band** is a second way to choose, with no ranking: hold every setting with a 16, 32 or 64 day lookback (about 270 per bar size) with equal weight.
 
-| Choice (4h bars) | Median two weeks | Share of slots up | Worst tenth | Year (median coin) |
-|---|---|---|---|---|
-| Buy and hold | +6.6% | 69% | -27.2% | +219% |
-| Random setting | +2.1% | 63% | -8.5% | +115% |
-| Coin flips | +2.8% | 69% | -19.8% | +32% |
-| Trailing 30d, top 5 | +0.6% | 56% | -13.2% | +99% |
-| Trailing 180d, top 5 | +4.0% | 61% | -8.3% | +259% |
-| Hindsight best per slot (ceiling) | +11.6% | 89% | -0.5% | +2274% |
+Year result of the median coin (worst tenth of the 75 coin-slots), 4h bars:
 
-The same pattern holds on 15m, 1h, 8h and 1d bars:
-- **long ranking windows beat short ones** (180 days over 90 over 30), as in round two;
-- **the top 5 beat the top 1**: a single pick chases noise;
-- with 180 days and the top 5 the year matched or beat holding (+215% to +281%), with a worst tenth of fortnights of -7.5% to -9.7% against holding's -27%;
-- the median fortnight is below holding's in a bull year: the strategy gives up some rise to avoid most of the falls.
+| Choice | 2020 | 2021 | 2022 |
+|---|---|---|---|
+| Buy and hold | +219% (-27.2%) | +301% (-31.9%) | -65% (-28.8%) |
+| Random setting (all settings, equal) | +115% (-8.5%) | +101% (-13.6%) | -28% (-9.9%) |
+| Coin flips | +32% (-19.8%) | +62% (-21.9%) | -48% (-16.5%) |
+| Trailing 30d, top 5 | +99% (-13.2%) | +73% (-24.0%) | -28% (-11.4%) |
+| Trailing 180d, top 5 | +259% (-8.3%) | +92% (-29.6%) | -48% (-17.1%) |
+| Band, 16 to 64 days, no ranking | +153% (-11.0%) | +159% (-15.5%) | -23% (-11.1%) |
+| Hindsight best per slot (ceiling) | +2274% (-0.5%) | +8631% (-0.8%) | +498% (-1.6%) |
 
-**Ties, and what they say about "selection".** At the cut, many settings often share one score because over the ranking window they held the same positions, which in a rising stretch mostly means long throughout. At 4h, the cut was tied in 6 of 25 slots at L = 30, 11 of 25 at L = 90 and 6 of 25 at L = 180. The largest tied group was 102 settings with only 2 distinct position paths. Over the year the 600 settings at 4h give 592 distinct daily paths, but at a given cut a "top 5" can be five copies of "be long". So in 2020 part of what looks like the selector choosing is the selector saying "stay in". This weakens "top 5 beats top 1" and "long windows beat short ones" as evidence of selection skill until a falling year is run. From now on a slot table carries the number of distinct position paths in each pick, and settings are grouped by position path before they are ranked.
+The 8h and 1d rows tell the same story; the band at 8h is +157%, +161% and -21%.
 
-The hindsight ceiling (+11% to +14% a fortnight) is far above anything a rule reached. Most of that gap is the phase-timing problem itself, and no method here closes it.
+**Selection by trailing results failed out of its year.** In 2020 the 180-day top 5 looked best. In 2021 and 2022, at 4h, 8h and 1d, it did worse than a random setting on the year and on the worst tenth. In 2021 the ranking concentrated into the settings that stay in the market longest, and its worst tenth (about -29%) came close to holding's (-31.9%). "Long ranking windows beat short ones" did not hold either: in 2022 the 30-day window did best.
+
+**A random draw did as well as the ranking.** Drawing 5 settings at random from the 16 to 64 day group every 14 days (2,000 draws, 4h, switch charged) gave a median year of +150%, +154% and -27% (10th to 90th percentile: +115% to +188%, +95% to +231%, -36% to -16%). The ranking added nothing. What earned in 2020 and 2021 was being a long-only trend follower with a lookback of a few weeks, not the choice of setting.
+
+**Ties.** At the cut, many settings often share one score because over the ranking window they held the same positions. At 4h in 2020 the cut was tied in 6 of 25 slots at L = 180; in 2021, 10 of 25, with up to 26 settings held in one slot. A "top 5" can be five copies of "be long". Slot tables therefore report the distinct position paths in each pick.
+
+The hindsight ceiling (+5% to +14% a fortnight) is far above anything a rule reached. Most of that gap is the phase-timing problem itself, and no method here closes it.
+
+### 2.6 The same results, run as a live system would run them
+
+Everything in 2.5 was run again the way a live bot would, on klines read from the Binance REST API (the feed a bot reads), held in memory only.
+
+| Check | What it does | Result, 2020 to 2022 |
+|---|---|---|
+| A. Data | Every bar the grid read, fetched again and compared field by field (open, high, low, close, volume, taker buy volume) | Identical at all 10 bar sizes, 3 coins, 3 years; Binance's 12h klines equal the 12h built from 1h |
+| B1. Ranking | At each slot start, every setting recomputed from the bars closed by then, nothing later, and ranked | 25 of 25 picks identical to the grid, every year and bar size (4h, 8h, 1d, 1h; 15m in 2020) |
+| B2. Readings | Each held setting recomputed at every bar close from the bars closed so far | 0 differences in about 15 million readings (band at 1h: every 4th close) |
+| C. Account | One account per coin. Target share = the mean of the held settings' readings. An order is placed only when that target changes (netted across settings), filled at the next bar's open, 12 bp a side; between orders the position drifts with the price | Within -1.2% to +0.8% of the grid's slot formula per coin-slot; year within 5 points |
+
+The pipeline session rebuilt account C blind from its written definition, on the archive bars, and got every figure below to the printed digit.
+
+Live account, 4h bars (median coin). Trips are per setting per coin while held; net of 12 bp a side.
+
+| | Year | Worst tenth | Round trips | Win rate | Mean per trip | Median per trip | Cost (share of start capital, per coin) |
+|---|---|---|---|---|---|---|---|
+| 2020 top 5 | +258% | -8.3% | 431 | 49% | +5.5% | -0.1% | 7.3% to 9.6% |
+| 2020 band | +154% | -11.2% | 14,236 | 42% | +6.5% | -0.6% | 3.8% to 5.2% |
+| 2021 top 5 | +91% | -29.7% | 261 | 46% | +44.4% | -1.0% | 2.8% to 14.4% |
+| 2021 band | +162% | -15.5% | 13,784 | 38% | +15.5% | -1.2% | 3.5% to 17.7% |
+| 2022 top 5 | -48% | -17.0% | 392 | 29% | -2.3% | -1.6% | 3.7% to 4.8% |
+| 2022 band | -22% | -11.2% | 13,181 | 24% | -1.8% | -1.8% | 2.2% to 2.4% |
+
+### 2.7 Reading the trades
+
+- **Expectancy per trade is positive only in rising years.** The band's median trip loses in every year and bar size (-0.1% to -3.3%) and its win rate is 22% to 50%. The money is in the mean win being 4 to 11 times the mean loss in 2020 and 2021. In 2022 the mean trip is negative at every bar size, for the top 5 and for the band.
+- **The 2021 top 5 rests on one coin.** Its mean trip (+44% at 4h) is carried by BNB, whose mean win is above +100% at 4h and 8h.
+- **Many orders, low cost.** The band places 330 to 5,500 orders a year per coin, but each moves the position by a small share, so its cost is below the top 5's at 4h, 8h and 1d. Cost in wealth units grows with wealth: BNB's tenfold 2021 is why its cost reaches 18%.
+
+### 2.8 The five hypotheses declared before 2021 and 2022 were read
+
+| | Hypothesis | 2021 | 2022 |
+|---|---|---|---|
+| H1 | On at least 6 of 10 bar sizes, the best lookback is 16 to 64 days | Pass (10 of 10) | Pass (8 of 10) |
+| H2 | On every bar size, the median trend setting keeps more of the up legs and takes less of the down legs than the median coin flip | Fail (took, 12h and 1d) | Fail (kept, 9 of 10) |
+| H3 | At 4h, 8h and 1d, the 180-day top 5 beats a random setting and the coin flips on the median slot and on the worst tenth | Fail | Fail |
+| H4 | 2022 only: at 4h, 8h and 1d, the 180-day top 5 has a better worst tenth than holding | | Pass |
+| H5 | At 4h, 8h and 1d, the 180-day top-5 year beats a random setting and the coin flips (2022 also shown against cash) | Fail | Fail (and below cash) |
 
 ## 3. The working strategy (a hypothesis, not a result)
 
-**Trend core.**
-- Rules: trend rules (moving average, breakout, oscillator, volume).
-- Lookback: in clock time, 16 to 64 days.
-- Bar size: 1h to 4h, which balances reaction speed against fees and keeps the cross-coin agreement high.
-- Selection: re-ranked every 14 days on the trailing 180 days, pooled over the coins, holding the top 5 as equal sleeves.
-- Coins: the same setting on every coin.
-- Falling markets: cash in down legs is the rule's own doing.
+The trend core of 7 December (rank every 14 days on the trailing 180 days, hold the top 5) failed out of its year (2.5, 2.8) and is withdrawn. What held in all three years is the 16 to 64 day plateau, and the band built on it.
 
-It has not yet passed:
-1. 2021 and the falling year 2022 (seen years, but not used to build it);
-2. the ten coins and the point-in-time lists of `config/universe_pit.yaml` (u10 carries survivorship);
-3. a sideways reader scaled in clock time, judged on kept, took and sideways together;
-4. thresholds and exits beyond the rules' own (the grid varied lengths and ratios only);
-5. 2023, the sealed year, read once if and when the owner decides.
+**The band.**
+- Rules: the declared trend rules (moving average, breakout, oscillator, volume).
+- Settings: every setting with a 16, 32 or 64 day lookback in clock time, held together with equal weight. No ranking.
+- Position per coin: the share of those settings that are long. Orders are placed only when that share changes, netted, and filled at the next bar's open.
+- Bar size: 8h or 1d. The result is the same as on faster bars and the cost is lower.
+- Coins: the same settings on every coin.
+
+What it did on BTC, ETH and BNB:
+- about half of a bull year's rise;
+- a worst tenth of fortnights about half of holding's;
+- about a third of holding's loss in the falling year;
+- a negative expectancy per trade in the falling year.
+
+It was chosen after seeing 2020 to 2022 on these coins, so it is a hypothesis. It has not yet passed:
+1. other coins: the point-in-time lists of `config/universe_pit.yaml`, declared in section 6;
+2. a sideways reader scaled in clock time, judged on kept, took and sideways together;
+3. a falling market. Nothing tested here earns in 2022; the band only loses less than holding;
+4. 2023, the sealed year, read once if and when the owner decides.
+
+**The owner's target system (2026-12-08).** Many setup hunters wait across the u20, u50 and u100 coin lists, and each fires when its own setup appears. Coverage of opportunity comes from the set of hunters across many coins, not from one rule that is always on. The band is one hunter: the slow-trend one. It misses short bursts, such as a few-day breakout from a base on a small coin. The design of the other hunters is still to be discussed.
 
 Until then it is paper only. Nothing sends an order to the venue without the owner's explicit go.
 
 ## 4. The procedure for any strategy, from now on
 
 1. **Declare** the rule, its clock-time grid, the bar sizes, the coins and the controls before any result is read (as in `docs/STRATEGY_STATIC_METHOD.md`).
-2. **Phase profile** per bar size and per coin: kept, took, sideways P&L, entry lag, round trips, beside the coin flips.
+2. **Phase profile** per bar size and per coin: kept, took, sideways P&L, entry lag, round trips, beside the coin flips. The phase map never reads a bar after the end of the period it scores. Print the leg counts and the open leg beside the table.
 3. **Clock-time view:** results by lookback on every bar size. A setting is a region, never a point; a lone peak is noise.
 4. **Coin check:** the ranks of settings agree across coins before a setting is treated as coin-free.
-5. **Slots:** walk forward with a declared lookback L and hold H (14 days to start), against holding, a random setting, the coin flips and the hindsight ceiling. Declare the tie rule (tied settings at the cut are taken whole) and report the distinct position paths in each pick. Report the median slot, the share up, the worst tenth (the mean of the worst tenth of slots), and the year.
-6. **Other years and other coins** before anything is called robust: 2021, 2022, the point-in-time lists.
-7. **Blind recompute** by the other session before any result goes to the owner, as in rounds two to four.
-8. **Sealed year** only with a committed freeze and the owner's go.
+5. **Slots:** walk forward with a declared lookback L and hold H (14 days to start). Compare against holding, a random setting, random draws, the coin flips and the hindsight ceiling. Declare the tie rule (tied settings at the cut are taken whole) and report the distinct position paths in each pick. Report the median slot, the share up, the worst tenth (the mean of the worst tenth of slots), and the year.
+6. **Live check** before anything is called real (2.6): the data equal the REST feed; every decision recomputed from the bars closed by then; the netted account, filled at the next open; expectancy per trade beside wealth.
+7. **Other years and other coins** before anything is called robust: 2021, 2022, the point-in-time lists.
+8. **Blind recompute** by the other session before any result goes to the owner, as in rounds two to four.
+9. **Sealed year** only with a committed freeze and the owner's go.
+
+Run hygiene: a runner never swallows an error (failures are counted and printed), and a checkpoint is resumed only when asked.
 
 Never conclude from a number pooled over years, coins or families. When a table must pool, it says so and the per-atom table sits beside it.
 
 ## 5. Open questions, in order
 
-1. Run section 2 on 2021 and 2022, and on the ten coins: does the 16 to 64 day plateau survive the bear year?
-2. A sideways reader in clock time (efficiency ratio or ADX over a fixed time span, or the higher bar size's phase), judged on all three phase numbers.
-3. Mean-reversion rules on the same atoms: are they the specialists for sideways stretches that trend rules lack?
-4. Higher bar size for direction, lower for timing: does a 4h up leg improve 15m entries?
-5. Fills: stops and targets resting on the exchange rather than read on closes (round four measured the overshoot at 0.5 to 0.7 ATR).
-6. FX, once its data is certified.
+1. Does the band carry to coins it has not seen? Declared in section 6.
+2. The setup-hunter design the owner set out (section 3): which hunters, which setups, and how coverage of opportunity is measured.
+3. A sideways reader in clock time (efficiency ratio or ADX over a fixed time span, or the higher bar size's phase), judged on all three phase numbers.
+4. Mean-reversion rules on the same atoms: are they the specialists for sideways stretches that trend rules lack, and does anything earn in a falling year?
+5. Higher bar size for direction, lower for timing: does a 4h up leg improve 15m entries?
+6. Fills: stops and targets resting on the exchange rather than read on closes (round four measured the overshoot at 0.5 to 0.7 ATR).
+7. Data after 2023 (needed for coins listed since then): open or sealed is the owner's call.
+8. FX, once its data is certified.

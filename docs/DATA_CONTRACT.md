@@ -235,7 +235,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `config/strategy_static_2020_fx.yaml` | Declaration of the 2020 static-rule census for FX: same rules and pass marks, with the weekend-bar rule, carry accrual, and tick-count volume |
 | `config/strategy_static_2020.yaml` | Declaration of the 2020 static-rule census: rules, settings, windows, and pass marks, committed before any result |
 | `docs/DATA_CONTRACT.md` | This contract, including the artifact registry |
-| `docs/STRATEGY_BOOK.md` | Strategy book: the atomic view (timeframe x phase x clock-time setting x decision slot), what the first test found on BTC, ETH and BNB in 2020, the working strategy and the procedure for judging any strategy |
+| `docs/STRATEGY_BOOK.md` | Strategy book: the atomic view (timeframe x phase x clock-time setting x decision slot), what it found on BTC, ETH and BNB in 2020 to 2022, the live-feed check, the working strategy (the 16 to 64 day band), the procedure for judging any strategy, and declared tests |
 | `docs/STRATEGY_CATALOG.md` | Catalog of strategy families for crypto and FX, with archive priors |
 | `docs/STRATEGY_LAYER.md` | Backtest engine and the first three strategies |
 | `docs/STRATEGY_PAPER.md` | Paper trading and replay: how a trade happens, books, commands, the two bar sources, what was checked, and what real orders would need |
