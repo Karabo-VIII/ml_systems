@@ -234,6 +234,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `config/strategy_static_2020_neighbours.yaml` | Robustness description written after the crypto verdict: each validated rule with its lengths 25% shorter and longer; selects nothing |
 | `config/strategy_static_2020_fx.yaml` | Declaration of the 2020 static-rule census for FX: same rules and pass marks, with the weekend-bar rule, carry accrual, and tick-count volume |
 | `config/strategy_static_2020.yaml` | Declaration of the 2020 static-rule census: rules, settings, windows, and pass marks, committed before any result |
+| `config/universe_pit.yaml` | Point-in-time coin lists for selection studies: the top 40 USDT pairs by the quarter's volume before 2020-01-01 and 2022-01-01, delisted pairs included, in rank order; u10 as the secondary row |
 | `docs/DATA_CONTRACT.md` | This contract, including the artifact registry |
 | `docs/STRATEGY_BOOK.md` | Strategy book: the atomic view (timeframe x phase x clock-time setting x decision slot), what it found on BTC, ETH and BNB in 2020 to 2022, the live-feed check, the working strategy (the 16 to 64 day band), the procedure for judging any strategy, and declared tests |
 | `docs/STRATEGY_CATALOG.md` | Catalog of strategy families for crypto and FX, with archive priors |

@@ -263,3 +263,56 @@ Never conclude from a number pooled over years, coins or families. When a table 
 6. Fills: stops and targets resting on the exchange rather than read on closes (round four measured the overshoot at 0.5 to 0.7 ATR).
 7. Data after 2023 (needed for coins listed since then): open or sealed is the owner's call.
 8. FX, once its data is certified.
+
+## 6. Declared test: does the band carry to coins it has not seen?
+
+Declared 2026-12-08, before either session has run any part of it. Both sessions build it from this text, write their tables, and exchange them in one message each, as in sections 2.1 to 2.8. The band was chosen after seeing 2020 to 2022 on BTC, ETH and BNB. So this tests whether it carries to other coins in the same years, not whether it holds in another period. No 2023 bar is read, and nothing here is frozen for a sealed read.
+
+**Coins.**
+- 2020 and 2021: `pit_2020` in `config/universe_pit.yaml` without BTC, ETH and BNB (37 coins).
+- 2022: `pit_2022` without BTC, ETH and BNB (37 coins).
+- A coin enters a year only if its first 1h bar is at least 128 days (twice the longest lookback) before the year's first slot start. The excluded coins are listed per year.
+- Secondary row: `u10` without BTC, ETH and BNB (it carries survivorship).
+
+**Data.**
+- Klines are read from the Binance REST API. A pair REST does not serve (delisted) is read from the data.binance.vision monthly kline archive. Nothing is written under `data/` or `runs/klines`; bars are held in memory.
+- The source of every coin is printed.
+- LUNAUSDT comes from the archive and is cut at 2022-05-20 (the archive puts Terra 2.0 under the same symbol from 2022-05-31). It is never fetched from REST.
+- History starts on 1 March of the previous year, as in section 2. No bar after the year end is read for scoring or for the phase map.
+
+**A coin that stops trading** inside a year (ERD in 2020, LUNA in 2022) is scored only on the slots that started while it traded. The slot in which it stops ends at its last bar, with the position closed at that bar's close. Each coin's slot count is printed.
+
+**Bar sizes:** 1h, 4h, 8h, 1d.
+
+**Settings.**
+- The declared trend rules of `config/strategy_static_2020.yaml` (families trend_ma, trend_osc, breakout, volume), with lengths scaled to clock lookbacks as in section 2.
+- The band is every ungated setting with a 16, 32 or 64 day lookback.
+- The short group is every ungated setting with a 6 hour to 4 day lookback.
+
+**Controls:** the 12 coin flips of section 2, and buy and hold of the same coin, through the same account.
+
+**Forms, each through the account of 2.6 C** (one account per coin, fills at the next open, 12 bp a side, drift between orders):
+- **share** (primary): the target is the fraction of the band's settings that are long;
+- **majority**: the target is 1 when at least half of them are long, else 0;
+- the short group in share form;
+- each coin flip as its own account.
+
+**Per coin, per year, per bar size:**
+- fortnight median, share of fortnights up, worst tenth (mean of the lowest len // 10 slots), year;
+- kept, took and sideways for the band in share form, on the year-end phase map of section 2, with the coin flips' median beside them;
+- the band's round trips per setting (count, win rate, mean and median net);
+- for the first slot, the number of band settings still in warm-up.
+
+**Across coins:** the median over coins, with the count of coins.
+
+**Marks, per year and per bar size, for the band in share form:**
+- (a) the year beats the median coin flip's year on more than half of the coins;
+- (b) the worst tenth is better than buy and hold's on more than half of the coins;
+- (c) on the median coin, took is below the coin flips' and kept is not below the coin flips';
+- (d) the year beats the short group's on more than half of the coins.
+
+**Reported without a mark:**
+- 2022 against cash;
+- the majority form;
+- the u10 row;
+- each mark with and without the coins served from the archive.

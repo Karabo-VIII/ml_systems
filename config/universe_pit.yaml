@@ -1,0 +1,33 @@
+# POINT-IN-TIME COIN LISTS for selection studies.
+#
+# Rule (as the pipeline session built them): all spot pairs quoted in USDT on
+# the data.binance.vision archive (delisted pairs included), ranked by the sum
+# of daily quote volume over the calendar quarter before the as-of date. The
+# top 40 are taken after excluding stablecoins and fiat pairs, gold tokens,
+# leveraged tokens (UP/DOWN/BULL/BEAR) and symbols with non-ASCII names.
+# Nothing after the as-of date is used to choose. Each list is in rank order
+# (highest quarter volume first); a declaration that breaks ties by list
+# order reads this order.
+#
+# Known stops inside the seen years: ERDUSDT (last month 2020-08), BTTUSDT
+# (2022-01), LUNAUSDT (classic LUNA, bars cut at 2022-05-20; the archive puts
+# Terra 2.0 under the same symbol from 2022-05-31, so LUNAUSDT is never
+# refetched from REST).
+# u10 is ranked on today's volume and so carries survivorship; it is the
+# secondary row of a selection study, never the primary one.
+
+pit_2020:
+  as_of: "2020-01-01"
+  ranked_on: Q4 2019 USDT quote volume
+  periods: [y2020, y2021]
+  coins: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, EOSUSDT, LTCUSDT, TRXUSDT, LINKUSDT, MATICUSDT, VETUSDT, ADAUSDT, ETCUSDT, ONTUSDT, NEOUSDT, XLMUSDT, BTTUSDT, BCHUSDT, ATOMUSDT, FETUSDT, IOSTUSDT, QTUMUSDT, XTZUSDT, KAVAUSDT, XMRUSDT, TOMOUSDT, WINUSDT, ALGOUSDT, BATUSDT, TROYUSDT, ZECUSDT, DASHUSDT, DOCKUSDT, WAVESUSDT, IOTAUSDT, RVNUSDT, ONEUSDT, ERDUSDT, ZRXUSDT, CHZUSDT, ENJUSDT]
+pit_2022:
+  as_of: "2022-01-01"
+  ranked_on: Q4 2021 USDT quote volume
+  periods: [y2022]
+  coins: [BTCUSDT, ETHUSDT, SHIBUSDT, BNBUSDT, SOLUSDT, SANDUSDT, MANAUSDT, DOGEUSDT, XRPUSDT, DOTUSDT, GALAUSDT, LUNAUSDT, AVAXUSDT, ADAUSDT, MATICUSDT, FTMUSDT, TRXUSDT, FILUSDT, AXSUSDT, LRCUSDT, LTCUSDT, OMGUSDT, LINKUSDT, SLPUSDT, CHZUSDT, VETUSDT, NEARUSDT, ATOMUSDT, ALICEUSDT, DYDXUSDT, ONEUSDT, ALGOUSDT, ICPUSDT, EOSUSDT, TLMUSDT, CHRUSDT, EGLDUSDT, IOTXUSDT, THETAUSDT, CRVUSDT]
+u10:
+  as_of: null
+  ranked_on: today's volume (survivorship; secondary row)
+  periods: [y2020, y2021, y2022]
+  coins: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, DOGEUSDT, ADAUSDT, LINKUSDT, LTCUSDT, SOLUSDT, AVAXUSDT]
