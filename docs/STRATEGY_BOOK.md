@@ -470,3 +470,104 @@ BTC, ETH and BNB are included, so this is no longer an unseen-coin test. The ent
 A family × group × bar size is called a working strategy only if (a), (b) and (e) pass in both 2020 and 2021, and (a) and (b) pass in 2022. In 2022, beating cash is reported without a mark.
 
 This test reads data already seen (2020 to 2022), so a working strategy here is a candidate, not a result.
+
+### 7.1 Results (run 2026-12-09)
+
+**Agreement.** The pipeline session built this test blind from the text above. Its working cells are the same 73 of 105, and every row the two sessions exchanged is equal to the printed digit. The full-table diff, cell by cell, is pending.
+
+**Account definition.** This session first applied the fee only to the part of the position bought, which moved a few costs in the last digit. It then adopted the literal reading of 2.6: after each order the position is worth e × W / (1 + fee).
+
+**Coins:** 2020, 34; 2021, 39; 2022, 38 (with BTC, ETH and BNB).
+
+**Buy and hold, median coin, 4h:**
+- 2020: year +105%, worst tenth -34%;
+- 2021: +243%, -45%;
+- 2022: -84%, -33%.
+
+**Working cells** (W = (a), (b), (e) in 2020 and 2021, and (a), (b) in 2022; otherwise the failing marks, with the year's last two digits):
+
+| Family, group | 15m | 30m | 1h | 2h | 4h | 8h | 1d |
+|---|---|---|---|---|---|---|---|
+| moving average, short | e20 e21 | a20 e20 e21 a22 | a20 e20 a21 e21 a22 | a20 e20 a21 | W | W | a20 a21 |
+| moving average, mid | W | W | W | W | W | W | a21 |
+| moving average, long | W | W | W | W | W | W | W |
+| oscillator, short | e20 e21 | a20 e20 a21 e21 a22 | a20 e20 a21 e21 a22 | a20 e20 a21 | W | W | a21 |
+| oscillator, mid | e20 | W | W | W | W | W | W |
+| oscillator, long | W | W | W | W | W | W | W |
+| breakout, short | e20 e21 | a20 e20 e21 | e20 a21 | a20 e20 a21 | a21 | a21 | a20 a21 |
+| breakout, mid | W | W | W | W | W | W | a20 a21 |
+| breakout, long | W | W | W | W | W | W | a21 |
+| volume, short | e20 e21 | a20 e20 a21 e21 a22 | a20 e20 a21 e21 a22 | a20 e20 a21 | a21 | W | a20 a21 |
+| volume, mid | W | W | W | W | W | W | W |
+| volume, long | W | W | W | W | W | W | W |
+| all four, short | e20 e21 | a20 e20 e21 a22 | a20 e20 a21 e21 | a20 e20 a21 | W | W | a20 a21 |
+| all four, mid | W | W | W | W | W | W | W |
+| all four, long | W | W | W | W | W | W | W |
+
+**The long group per family, median coin.** Figures are the year for 2020 / 2021 / 2022, then the mean round trip for the same years. The worst tenth is the median over the three years' figures.
+
+| Family | 1h | 4h | 8h | Worst tenth (2020 / 2021 / 2022) | Cost, 2021 (1h / 4h / 8h) |
+|---|---|---|---|---|---|
+| moving average | +91% / +163% / -42%; +4.3% / +8.5% / -3.5% | +95% / +162% / -41%; +6.0% / +11.2% / -4.4% | +102% / +164% / -41%; +6.6% / +11.9% / -4.6% | -12% / -22% / -14% | 9.0% / 6.6% / 5.9% |
+| oscillator | +52% / +108% / -48%; +0.8% / +1.7% / -1.0% | +70% / +130% / -42%; +2.5% / +4.5% / -2.1% | +82% / +137% / -41%; +3.7% / +7.2% / -2.9% | -12% to -13% / -22% / -13% to -15% | 32.2% / 12.4% / 8.1% |
+| breakout | +43% / +100% / -31%; +1.6% / +4.8% / -2.1% | +52% / +106% / -31%; +3.7% / +7.7% / -3.3% | +53% / +110% / -30%; +4.9% / +11.7% / -4.4% | -10% to -11% / -19% to -21% / -9% to -10% | 11.9% / 6.5% / 4.8% |
+| volume | +46% / +109% / -42%; +1.7% / +3.6% / -2.2% | +72% / +112% / -38%; +3.2% / +6.0% / -2.8% | +64% / +128% / -40%; +4.6% / +10.0% / -3.2% | -13% / -25% to -28% / -13% | 13.3% / 8.1% / 6.4% |
+| all four (the band) | +75% / +150% / -40%; +2.3% / +4.5% / -2.0% | +82% / +155% / -39%; +4.4% / +8.5% / -3.3% | +85% / +157% / -39%; +5.4% / +10.4% / -3.9% | -12% / -21% to -22% / -13% | 11.6% / 6.3% / 5.3% |
+
+**Reading.**
+- **Every family gives a working strategy at 16 to 64 days and at 8 days.** For the long group, that holds at every bar size from 15m to 8h, and at 1d for all but breakout. No coin or setting is chosen.
+- **The short lookbacks (6 hours to 4 days) work only at 4h and 8h.** Below 4h the fee turns the mean trip negative in 2020 and 2021. A 6-hour to 4-day trend rule costs 45% to 100% of start capital a year in fees at 15m to 4h.
+- **Moving averages are the strongest family on the year.** Their long group gives the highest median-coin year at every bar size (+91% to +102% in 2020, +162% to +164% in 2021).
+- **Breakout loses least.** Its worst tenth is the shallowest (-9% to -11% in 2020 and 2022) and it loses least in 2022 (-30% to -31%), but it earns least in rising years.
+- **The oscillators pay too much in fees below 4h.** Their long group costs 32% to 87% a year at 15m to 1h, against 9% to 16% for moving averages.
+- **Expectancy per trade:** the mean trip is positive in 2020 and 2021 in every working cell, and negative in 2022 in every cell. The median trip is negative everywhere, and the win rate is 17% to 43%. The money is in the few long trips.
+- **Nothing earns in 2022.** At most 4 of 38 coins end above cash in any cell. Every working strategy loses less than holding (-30% to -48% against -84%), and its worst tenth of fortnights is a third to a half of holding's.
+- **The families are not four independent strategies.** At 16 to 64 days they mostly hold the same coins at the same times, which is why the band (all four) sits in the middle of them. Combining families does not diversify much; choosing one changes the trade-off between year and depth.
+- This reads data already seen, so each working cell is a candidate, not a result.
+
+## 8. Opportunity map: which moves there are, and who catches them
+
+Built 2026-12-09 as step one of the setup-hunter design (section 3). The move finder of section 2 (zigzag at 4 × ATR(22), legs of at least 8 ATR) was run on every coin of the year's list at 1h, 4h and 1d. Each up move is typed by what came before it:
+- **continuation:** the last big leg before it was up (it follows a pullback);
+- **rebound:** it comes straight after a big down leg;
+- **base:** it comes after sideways trading, with no big up leg since the last big down leg.
+
+For each move, the share caught is the strategy's return over the move's bars divided by the move's return, gross of fees, with the position decided at the previous close. For down moves, the same share measures how much of the fall the strategy sat through.
+
+The candidate hunters are existing rules at their declared settings: rsi2_pullback, squeeze_break, range_expansion, zscore_revert, rsi_bounce and streak_revert.
+
+**4h, median over coins; caught for up moves, sat through for falls:**
+
+| Year | Move type | Moves per coin | Median move | Share of up-move return | Band | Moving avg. | Breakout | rsi2 pullback | Squeeze | z-score revert |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2020 | continuation | 5.4 | +44% | 58% | 0.70 | 0.73 | 0.61 | 0.15 | 0.27 | 0.11 |
+| 2020 | rebound | 3.1 | +56% | 34% | 0.40 | 0.42 | 0.31 | 0.06 | 0.21 | 0.34 |
+| 2020 | base | 0.9 | +40% | 8% | 0.52 | 0.56 | 0.44 | 0.10 | 0.31 | 0.14 |
+| 2020 | fall | 5.3 | -30% | | 0.39 | 0.40 | 0.32 | 0.08 | 0.14 | 0.46 |
+| 2021 | continuation | 4.7 | +81% | 62% | 0.74 | 0.78 | 0.68 | 0.14 | 0.33 | 0.14 |
+| 2021 | rebound | 3.3 | +64% | 33% | 0.49 | 0.52 | 0.39 | 0.10 | 0.16 | 0.25 |
+| 2021 | base | 0.5 | +79% | 5% | 0.59 | 0.63 | 0.49 | 0.14 | 0.19 | 0.10 |
+| 2021 | fall | 5.6 | -40% | | 0.44 | 0.45 | 0.34 | 0.07 | 0.19 | 0.40 |
+| 2022 | continuation | 1.6 | +42% | 26% | 0.54 | 0.60 | 0.41 | 0.13 | 0.19 | 0.19 |
+| 2022 | rebound | 2.7 | +43% | 45% | 0.28 | 0.31 | 0.18 | 0.03 | 0.20 | 0.36 |
+| 2022 | base | 1.8 | +36% | 29% | 0.44 | 0.48 | 0.31 | 0.07 | 0.27 | 0.17 |
+| 2022 | fall | 9.0 | -35% | | 0.26 | 0.28 | 0.16 | 0.05 | 0.13 | 0.53 |
+
+Time in the market, 4h (2020 / 2021 / 2022):
+- band: 0.51 / 0.53 / 0.30;
+- moving average: 0.54 / 0.55 / 0.33;
+- breakout: 0.41 / 0.43 / 0.17;
+- rsi2 pullback: 0.10 / 0.09 / 0.06;
+- squeeze: 0.22 / 0.19 / 0.15;
+- z-score revert: 0.22 / 0.26 / 0.35.
+
+1h and 1d show the same pattern (scratch `oppsum.txt`).
+
+**Reading.**
+- **Continuations are the biggest prize in rising years** (58% to 65% of the up-move return at 4h and 1d). The trend families catch about 70% of them while in the market about half the time. That is the band's skill.
+- **Rebounds are the second prize**, about a third in rising years and half or more in 2022. Nothing tested catches them selectively.
+  - The trend families catch about their time in the market, or less: they join late.
+  - The z-score dip-buyer catches about as much of the rebounds as it sits through of the falls (2022: 0.36 caught, 0.53 sat through). It buys falls that keep falling.
+  - **A rebound hunter is the open gap.** It needs a way to tell a fall that is ending from one that is not.
+- **Base breakouts are a small prize** at 4h and 1d in rising years (5% to 8%), but 29% at 4h in 2022.
+- **The short-term rules at their declared settings** (rsi2 pullback, squeeze, range expansion, RSI bounce, streak) catch roughly their time in the market. At these settings none of them is selective for any move type.
