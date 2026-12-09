@@ -426,3 +426,47 @@ The pipeline found the same thing earlier and independently. Its 2020 certificat
 The census bounds the effect at 1 to 10 hourly bars per coin over three years. Repairing the cache (dropping the monthly-file months so the feed refetches from REST) is the owner's call. Until then, a study on coins outside u10 states which source it read.
 
 Rule from here: klines come from REST, or are built from trades. A monthly kline file is used only for a pair REST does not serve, and is then checked against its aggTrades on a sample of hours.
+
+## 7. Declared test: each trend family as its own strategy
+
+Declared 2026-12-09, before any part of it was run beyond a smoke test on BTC 2020. The owner's direction: strategies from each of the four trend families, per bar size, across all coins. Walk before running, so this tests what exists.
+
+**Families** (rules of `config/strategy_static_2020.yaml`, lengths scaled to clock lookbacks as in section 2):
+- moving-average trend (20 rules);
+- trend oscillators (13);
+- breakouts and channels (11);
+- volume (10).
+
+**Strategy per family, bar size and lookback group.** The position per coin is the share of that family's settings in the group that are long. Orders are placed only when that share changes. There is no ranking and no setting choice. Each family is run in three lookback groups:
+- short: 6 hours to 4 days;
+- mid: 8 days;
+- long: 16 to 64 days.
+
+All four families together are shown beside them; the all-family long group is the band.
+
+**Bar sizes:** 15m, 30m, 1h, 2h, 4h, 8h, 1d. 5m is left out: on BTC, ETH and BNB it was measured in section 2 and pays the most fee.
+
+**Coins and years:**
+- 2020 and 2021: every coin of `pit_2020`;
+- 2022: every coin of `pit_2022`.
+
+BTC, ETH and BNB are included, so this is no longer an unseen-coin test. The entry rule, the data rule (REST, held in memory; LUNA cut at 2022-05-20) and the stopped-coin rule are those of section 6. 2023 is not read.
+
+**Account:** as in 2.6 C. It trades only inside the scored slots, and from now on the fee is taken inside the order (a full buy from cash W buys W / (1 + fee)).
+
+**Reported per coin, then as the median over coins** with the coin count:
+- expectancy per round trip: the mean and median net per setting's trip, and the win rate;
+- the fortnight median, the share of fortnights up, the worst tenth, the year;
+- kept, took and sideways on the year-end phase map;
+- orders and cost.
+
+**Comparisons**, through the same account: buy and hold of the coin, and the 12 coin flips.
+
+**Marks, per family × group × bar size × year:**
+- (a) the year beats the median coin flip on more than half of the coins;
+- (b) the worst tenth is better than holding's on more than half of the coins;
+- (e) the mean trip is positive on more than half of the coins.
+
+A family × group × bar size is called a working strategy only if (a), (b) and (e) pass in both 2020 and 2021, and (a) and (b) pass in 2022. In 2022, beating cash is reported without a mark.
+
+This test reads data already seen (2020 to 2022), so a working strategy here is a candidate, not a result.
