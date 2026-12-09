@@ -587,13 +587,14 @@ Time in the market, 4h, mean over coins (2020 / 2021 / 2022):
 
 The medians over coins are within 0.01 of these.
 
-1h and 1d show the same pattern (scratch `oppsum.txt`, pooled).
+1h shows the same pattern as 4h. At 1d the moves are fewer and longer, and two things differ (both in the reading below). The full 1h, 4h and 1d tables are in the scratch `oppsum.txt`, pooled.
 
 **Reading.**
-- **Continuations are the biggest prize in rising years** (58% to 65% of the up-move return at 4h and 1d). The trend families catch about 70% of them while in the market about half the time, pooled and per coin alike. That is the band's skill.
-- **Rebounds are the second prize**, about a third in rising years and half or more in 2022. Nothing tested catches them selectively.
-  - The trend families catch about their time in the market, or less: they join late. Per coin it is clearer: in 2020 the band catches 0.35 of the rebounds at 0.50 time in the market.
-  - The z-score dip-buyer catches about as much of the rebounds as it sits through of the falls, or less (2022: 0.36 caught against 0.53 sat through pooled; 0.35 against 0.50 per coin). It buys falls that keep falling.
-  - **A rebound hunter is the open gap.** It needs a way to tell a fall that is ending from one that is not.
+- **Continuations are the biggest prize in rising years at 1h and 4h.** They carry 47% and 51% of the up-move return at 1h, and 58% and 62% at 4h, in 2020 and 2021. At 1d they carry 65% in 2021 but only 31% in 2020, where the rise out of March is one long rebound leg (63%). The trend families catch about 70% of continuations while in the market about half the time, pooled and per coin alike. That is the band's skill.
+- **Rebounds are the second prize at 1h and 4h**, about a third to two fifths in rising years (1h: 41% and 37%; 4h: 34% and 33%). In 2022 they are the largest share: 53% at 1h, 45% at 4h and 74% at 1d. At 1h and 4h nothing tested catches them selectively.
+  - At 1h and 4h the trend families catch about their time in the market, or less: they join late. Per coin it is clearer: in 2020 at 4h the band catches 0.35 of the rebounds at 0.50 time in the market.
+  - At 1d they catch more than their time in the market: a daily rebound leg (median 142 days in 2020) is long enough that a late entry still holds most of it. The band catches 0.55 pooled (0.53 per coin) at 0.51 in the market in 2020, 0.65 (0.56) at 0.52 in 2021, and 0.41 (0.40) at 0.28 in 2022.
+  - The z-score dip-buyer catches about as much of the rebounds as it sits through of the falls, or less (2022 at 4h: 0.36 caught against 0.53 sat through pooled; 0.35 against 0.50 per coin). It buys falls that keep falling. The exception is 1d in 2020 (0.27 caught, 0.13 sat through), on few moves (1.3 rebounds and 1.1 falls per coin).
+  - **A rebound hunter is the open gap, at the 1h and 4h scale:** rebounds of days to a few weeks. At the daily scale the band already takes more than half. The hunter needs a way to tell a fall that is ending from one that is not.
 - **Base breakouts are a small prize** at 4h and 1d in rising years (5% to 8%), but 29% at 4h in 2022. Few coins have one in a rising year at 4h (21 of 34 in 2020, 14 of 39 in 2021). The pooled share for them is carried by a few large moves, and per coin the short rules catch almost none (squeeze 0.02 in 2021, rsi2 0.01 in 2020).
 - **The short-term rules at their declared settings** (rsi2 pullback, squeeze, range expansion, RSI bounce, streak) catch roughly their time in the market. At these settings none of them is selective for any move type.
