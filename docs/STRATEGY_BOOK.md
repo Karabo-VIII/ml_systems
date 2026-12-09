@@ -473,7 +473,17 @@ This test reads data already seen (2020 to 2022), so a working strategy here is 
 
 ### 7.1 Results (run 2026-12-09)
 
-**Agreement.** The pipeline session built this test blind from the text above. Its working cells are the same 73 of 105, and every row the two sessions exchanged is equal to the printed digit. The full-table diff, cell by cell, is pending.
+**Agreement.** The pipeline session built this test blind from the text above, aggregating 30m to 1d from 15m and reading LUNA from the archive. Its cell-by-cell diff of the full tables found 0 differences in 5,040 printed cells (315 rows × 16 fields, plus the 21 year × bar-size headers). It also tested the diff itself, which caught two errors planted on purpose. The working cells and the failing marks are identical in all 105 cells.
+
+**What the 73 do and do not say.** The marks ask only for three things:
+- a better year than the coin flips;
+- shallower worst fortnights than holding;
+- a positive mean trip, in 2020 and 2021.
+
+Beside them:
+- **The median fortnight is negative** in 308 of the 315 year × bar-size × family × group cells.
+- **In 2022 the mean trip is negative in every cell**, and 0 to 4 of 38 coins end above cash.
+- **In 2020 and 2021 the year beats holding on a minority of coins.** The best cell is the moving-average long group: 17 or 18 of 34 coins in 2020 and up to 18 of 39 in 2021.
 
 **Account definition.** This session first applied the fee only to the part of the position bought, which moved a few costs in the last digit. It then adopted the literal reading of 2.6: after each order the position is worth e × W / (1 + fee).
 
