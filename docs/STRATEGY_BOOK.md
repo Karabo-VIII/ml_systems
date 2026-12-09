@@ -514,7 +514,7 @@ Beside them:
 | all four, mid | W | W | W | W | W | W | W |
 | all four, long | W | W | W | W | W | W | W |
 
-**The long group per family, median coin.** Figures are the year for 2020 / 2021 / 2022, then the mean round trip for the same years. The worst tenth is the median over the three years' figures.
+**The long group per family, median coin.** Figures are the year for 2020 / 2021 / 2022, then the mean round trip for the same years. The worst-tenth column gives, for each year, the range of the median coin's worst tenth over 1h, 4h and 8h.
 
 | Family | 1h | 4h | 8h | Worst tenth (2020 / 2021 / 2022) | Cost, 2021 (1h / 4h / 8h) |
 |---|---|---|---|---|---|
@@ -522,16 +522,16 @@ Beside them:
 | oscillator | +52% / +108% / -48%; +0.8% / +1.7% / -1.0% | +70% / +130% / -42%; +2.5% / +4.5% / -2.1% | +82% / +137% / -41%; +3.7% / +7.2% / -2.9% | -12% to -13% / -22% / -13% to -15% | 32.2% / 12.4% / 8.1% |
 | breakout | +43% / +100% / -31%; +1.6% / +4.8% / -2.1% | +52% / +106% / -31%; +3.7% / +7.7% / -3.3% | +53% / +110% / -30%; +4.9% / +11.7% / -4.4% | -10% to -11% / -19% to -21% / -9% to -10% | 11.9% / 6.5% / 4.8% |
 | volume | +46% / +109% / -42%; +1.7% / +3.6% / -2.2% | +72% / +112% / -38%; +3.2% / +6.0% / -2.8% | +64% / +128% / -40%; +4.6% / +10.0% / -3.2% | -13% / -25% to -28% / -13% | 13.3% / 8.1% / 6.4% |
-| all four (the band) | +75% / +150% / -40%; +2.3% / +4.5% / -2.0% | +82% / +155% / -39%; +4.4% / +8.5% / -3.3% | +85% / +157% / -39%; +5.4% / +10.4% / -3.9% | -12% / -21% to -22% / -13% | 11.6% / 6.3% / 5.3% |
+| all four (the band) | +75% / +150% / -40%; +2.3% / +4.5% / -2.0% | +82% / +155% / -39%; +4.4% / +8.5% / -3.3% | +85% / +157% / -39%; +5.4% / +10.4% / -3.9% | -12% / -21% to -22% / -13% to -14% | 11.6% / 6.3% / 5.3% |
 
 **Reading.**
 - **Every family gives a working strategy at 16 to 64 days and at 8 days.** The long group works for every family at every bar size from 15m to 8h, and at 1d for all but breakout. The mid group works for every family from 30m to 8h: oscillators fail at 15m, and moving averages and breakout fail at 1d. No coin or setting is chosen.
-- **The short lookbacks (6 hours to 4 days) work only at 4h and 8h.** Below 4h the fee turns the mean trip negative in 2020 and 2021. In 2021 the short groups cost 16% to 103% of start capital in fees at 15m to 4h.
+- **The short lookbacks (6 hours to 4 days) work only at 4h and 8h**: at 4h for moving averages, oscillators and all four together; at 8h for all but breakout. Below 4h the fee turns the mean trip negative: in 2020 from 15m to 2h, and in 2021 from 15m to 1h (except breakout at 1h). At 2h in 2021 the mean trip is positive but the year loses to the coin flips. In 2021 the short groups cost 16% to 103% of start capital in fees at 15m to 4h.
 - **Moving averages are the strongest family on the year.** Their long group gives the highest median-coin year at every bar size (+87% to +102% in 2020, +162% to +164% in 2021).
 - **Breakout loses least.** Its long group has the shallowest worst tenth (-9% to -11% in 2020 and 2022) and loses least in 2022 (-27% to -34%), but it earns least in rising years.
-- **The oscillators pay too much in fees below 4h.** Their long group costs 32% to 87% a year at 15m to 1h, against 9% to 16% for moving averages.
+- **The oscillators pay too much in fees below 4h.** At 15m to 1h their long group costs 20% to 53% of start capital in 2020, 32% to 87% in 2021 and 11% to 30% in 2022. Moving averages cost 5% to 10%, 9% to 16% and 2% to 4%.
 - **Expectancy per trade:** the mean trip is positive in 2020 and 2021 in every working cell, and negative in 2022 in every cell. The median trip is negative everywhere, and the win rate is 17% to 43% in 2021. The money is in the few long trips.
-- **Nothing earns in 2022.** At most 4 of 38 coins end above cash in any cell. Every working strategy loses less than holding (-29% to -67% against -84%). Its worst tenth of fortnights is about a third to two thirds of holding's.
+- **Nothing earns in 2022.** At most 4 of 38 coins end above cash in any cell. Every working strategy loses less than holding (-29% to -66% against -84%). Its worst tenth of fortnights, as a share of holding's, is 0.22 to 0.44 in 2020, 0.28 to 0.65 in 2021 and 0.25 to 0.47 in 2022.
 - **The families are not four independent strategies.** At 16 to 64 days they mostly hold the same coins at the same times, which is why the band (all four) sits in the middle of them. Combining families does not diversify much; choosing one changes the trade-off between year and depth.
 - This reads data already seen, so each working cell is a candidate, not a result.
 
