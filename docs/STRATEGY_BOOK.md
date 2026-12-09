@@ -483,7 +483,7 @@ This test reads data already seen (2020 to 2022), so a working strategy here is 
 Beside them:
 - **The median fortnight is negative** in 308 of the 315 year × bar-size × family × group cells.
 - **In 2022 the mean trip is negative in every cell**, and 0 to 4 of 38 coins end above cash.
-- **In 2020 and 2021 the year beats holding on a minority of coins.** The best cell is the moving-average long group: 17 or 18 of 34 coins in 2020 and up to 18 of 39 in 2021.
+- **In 2020 and 2021 the year beats holding on a minority of coins.** The best is the moving-average long group: 17 or 18 of 34 coins in 2020 and up to 18 of 39 in 2021 (the oscillator long group at 1d also reaches 18 of 39 in 2021).
 
 **Account definition.** This session first applied the fee only to the part of the position bought, which moved a few costs in the last digit. It then adopted the literal reading of 2.6: after each order the position is worth e × W / (1 + fee).
 
