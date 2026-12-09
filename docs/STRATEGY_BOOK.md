@@ -542,28 +542,42 @@ Built 2026-12-09 as step one of the setup-hunter design (section 3). The move fi
 - **rebound:** it comes straight after a big down leg;
 - **base:** it comes after sideways trading, with no big up leg since the last big down leg.
 
-For each move, the share caught is the strategy's return over the move's bars divided by the move's return, gross of fees, with the position decided at the previous close. For down moves, the same share measures how much of the fall the strategy sat through.
+**Window.** Moves are cut to the scored slot window, from the first slot's start to the last slot's end. A move counts if it has a bar in that window, and only those bars are used.
+
+**Caught.** For a move, the share caught is the strategy's log return over the move's bars divided by the move's log return. It is gross of fees, with the position decided at the previous close. For a fall, the same share measures how much of the fall the strategy sat through.
+
+**Two ways to aggregate:**
+- **Pooled:** the strategy's log return summed over all moves of that type on all coins, divided by the moves' summed log return. Large moves weigh most.
+- **Per coin:** the same ratio within each coin, then the median over coins (only coins with a move of that type). This is what one coin's hunter would catch.
+
+**Other columns:**
+- moves per coin: a mean over coins;
+- the share of up-move return: pooled;
+- the median move: the simple return of the cut move, median over all moves;
+- time in the market: the mean position over the scored window, then the mean over coins.
+
+The pipeline session rebuilt the map blind and reproduced 638 of 639 cells (1h, 4h and 1d, all 11 strategies) under this reading. The remaining cell is a median duration, not shown here. Its first, literal reading of an earlier wording of this text gave different shares. That wording ("median over coins") was wrong for the caught shares and is corrected here.
 
 The candidate hunters are existing rules at their declared settings: rsi2_pullback, squeeze_break, range_expansion, zscore_revert, rsi_bounce and streak_revert.
 
-**4h, median over coins; caught for up moves, sat through for falls:**
+**4h; caught for up moves, sat through for falls; each cell is pooled (per-coin median):**
 
 | Year | Move type | Moves per coin | Median move | Share of up-move return | Band | Moving avg. | Breakout | rsi2 pullback | Squeeze | z-score revert |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 2020 | continuation | 5.4 | +44% | 58% | 0.70 | 0.73 | 0.61 | 0.15 | 0.27 | 0.11 |
-| 2020 | rebound | 3.1 | +56% | 34% | 0.40 | 0.42 | 0.31 | 0.06 | 0.21 | 0.34 |
-| 2020 | base | 0.9 | +40% | 8% | 0.52 | 0.56 | 0.44 | 0.10 | 0.31 | 0.14 |
-| 2020 | fall | 5.3 | -30% | | 0.39 | 0.40 | 0.32 | 0.08 | 0.14 | 0.46 |
-| 2021 | continuation | 4.7 | +81% | 62% | 0.74 | 0.78 | 0.68 | 0.14 | 0.33 | 0.14 |
-| 2021 | rebound | 3.3 | +64% | 33% | 0.49 | 0.52 | 0.39 | 0.10 | 0.16 | 0.25 |
-| 2021 | base | 0.5 | +79% | 5% | 0.59 | 0.63 | 0.49 | 0.14 | 0.19 | 0.10 |
-| 2021 | fall | 5.6 | -40% | | 0.44 | 0.45 | 0.34 | 0.07 | 0.19 | 0.40 |
-| 2022 | continuation | 1.6 | +42% | 26% | 0.54 | 0.60 | 0.41 | 0.13 | 0.19 | 0.19 |
-| 2022 | rebound | 2.7 | +43% | 45% | 0.28 | 0.31 | 0.18 | 0.03 | 0.20 | 0.36 |
-| 2022 | base | 1.8 | +36% | 29% | 0.44 | 0.48 | 0.31 | 0.07 | 0.27 | 0.17 |
-| 2022 | fall | 9.0 | -35% | | 0.26 | 0.28 | 0.16 | 0.05 | 0.13 | 0.53 |
+| 2020 | continuation | 5.4 | +44% | 58% | 0.70 (0.69) | 0.73 (0.73) | 0.61 (0.60) | 0.15 (0.16) | 0.27 (0.28) | 0.11 (0.11) |
+| 2020 | rebound | 3.1 | +56% | 34% | 0.40 (0.35) | 0.42 (0.38) | 0.31 (0.26) | 0.06 (0.04) | 0.21 (0.18) | 0.34 (0.37) |
+| 2020 | base (21 coins) | 0.9 | +40% | 8% | 0.52 (0.47) | 0.56 (0.51) | 0.44 (0.42) | 0.10 (0.01) | 0.31 (0.25) | 0.14 (0.09) |
+| 2020 | fall | 5.3 | -30% | | 0.39 (0.39) | 0.40 (0.40) | 0.32 (0.31) | 0.08 (0.07) | 0.14 (0.15) | 0.46 (0.48) |
+| 2021 | continuation | 4.7 | +81% | 62% | 0.74 (0.73) | 0.78 (0.78) | 0.68 (0.65) | 0.14 (0.15) | 0.33 (0.34) | 0.14 (0.14) |
+| 2021 | rebound | 3.3 | +64% | 33% | 0.49 (0.48) | 0.52 (0.51) | 0.39 (0.39) | 0.10 (0.08) | 0.16 (0.15) | 0.25 (0.25) |
+| 2021 | base (14 coins) | 0.5 | +79% | 5% | 0.59 (0.58) | 0.63 (0.62) | 0.49 (0.50) | 0.14 (0.09) | 0.19 (0.02) | 0.10 (0.08) |
+| 2021 | fall | 5.6 | -40% | | 0.44 (0.43) | 0.45 (0.45) | 0.34 (0.34) | 0.07 (0.07) | 0.19 (0.19) | 0.40 (0.41) |
+| 2022 | continuation (33 coins) | 1.6 | +42% | 26% | 0.54 (0.52) | 0.60 (0.58) | 0.41 (0.36) | 0.13 (0.12) | 0.19 (0.16) | 0.19 (0.25) |
+| 2022 | rebound (37 coins) | 2.7 | +43% | 45% | 0.28 (0.26) | 0.31 (0.30) | 0.18 (0.15) | 0.03 (0.02) | 0.20 (0.14) | 0.36 (0.35) |
+| 2022 | base | 1.8 | +36% | 29% | 0.44 (0.41) | 0.48 (0.45) | 0.31 (0.25) | 0.07 (0.06) | 0.27 (0.25) | 0.17 (0.17) |
+| 2022 | fall | 9.0 | -35% | | 0.26 (0.27) | 0.28 (0.30) | 0.16 (0.17) | 0.05 (0.05) | 0.13 (0.13) | 0.53 (0.50) |
 
-Time in the market, 4h (2020 / 2021 / 2022):
+Time in the market, 4h, mean over coins (2020 / 2021 / 2022):
 - band: 0.51 / 0.53 / 0.30;
 - moving average: 0.54 / 0.55 / 0.33;
 - breakout: 0.41 / 0.43 / 0.17;
@@ -571,13 +585,15 @@ Time in the market, 4h (2020 / 2021 / 2022):
 - squeeze: 0.22 / 0.19 / 0.15;
 - z-score revert: 0.22 / 0.26 / 0.35.
 
-1h and 1d show the same pattern (scratch `oppsum.txt`).
+The medians over coins are within 0.01 of these, except the band in 2020 (0.50).
+
+1h and 1d show the same pattern (scratch `oppsum.txt`, pooled).
 
 **Reading.**
-- **Continuations are the biggest prize in rising years** (58% to 65% of the up-move return at 4h and 1d). The trend families catch about 70% of them while in the market about half the time. That is the band's skill.
+- **Continuations are the biggest prize in rising years** (58% to 65% of the up-move return at 4h and 1d). The trend families catch about 70% of them while in the market about half the time, pooled and per coin alike. That is the band's skill.
 - **Rebounds are the second prize**, about a third in rising years and half or more in 2022. Nothing tested catches them selectively.
-  - The trend families catch about their time in the market, or less: they join late.
-  - The z-score dip-buyer catches about as much of the rebounds as it sits through of the falls (2022: 0.36 caught, 0.53 sat through). It buys falls that keep falling.
+  - The trend families catch about their time in the market, or less: they join late. Per coin it is clearer: in 2020 the band catches 0.35 of the rebounds at 0.50 time in the market.
+  - The z-score dip-buyer catches about as much of the rebounds as it sits through of the falls, or less (2022: 0.36 caught against 0.53 sat through pooled; 0.35 against 0.50 per coin). It buys falls that keep falling.
   - **A rebound hunter is the open gap.** It needs a way to tell a fall that is ending from one that is not.
-- **Base breakouts are a small prize** at 4h and 1d in rising years (5% to 8%), but 29% at 4h in 2022.
+- **Base breakouts are a small prize** at 4h and 1d in rising years (5% to 8%), but 29% at 4h in 2022. Few coins have one in a rising year at 4h (21 of 34 in 2020, 14 of 39 in 2021). The pooled share for them is carried by a few large moves, and per coin the short rules catch almost none (squeeze 0.02 in 2021, rsi2 0.01 in 2020).
 - **The short-term rules at their declared settings** (rsi2 pullback, squeeze, range expansion, RSI bounce, streak) catch roughly their time in the market. At these settings none of them is selective for any move type.
