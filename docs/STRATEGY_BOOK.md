@@ -1,6 +1,6 @@
 # Strategy book: how we build, judge and choose strategies
 
-**Status (2026-12-07; corrected and extended 2026-12-08).** This book replaces "one yearly number per rule" as the way strategies are judged. It sets out the atomic view the owner asked for, records what that view found on the three largest coins in 2020, 2021 and 2022 and how the results were checked against the live Binance feed, and states the working strategy and the tests it still has to pass. Earlier results (`docs/STRATEGY_STATIC_*.md`) stay valid as records; where they pooled years, coins or families, read them as bundles.
+**Status (2026-12-07; corrected and extended 2026-12-08; unseen-coin results 2026-12-09).** This book replaces "one yearly number per rule" as the way strategies are judged. It sets out the atomic view the owner asked for, records what that view found on the three largest coins in 2020, 2021 and 2022 and how the results were checked against the live Binance feed, and states the working strategy and the tests it still has to pass. Earlier results (`docs/STRATEGY_STATIC_*.md`) stay valid as records; where they pooled years, coins or families, read them as bundles.
 
 Binding constraints are unchanged:
 - crypto spot, long or cash, no leverage;
@@ -179,7 +179,9 @@ Everything in 2.5 was run again the way a live bot would, on klines read from th
 | A. Data | Every bar the grid read, fetched again and compared field by field (open, high, low, close, volume, taker buy volume) | Identical at all 10 bar sizes, 3 coins, 3 years; Binance's 12h klines equal the 12h built from 1h |
 | B1. Ranking | At each slot start, every setting recomputed from the bars closed by then, nothing later, and ranked | 25 of 25 picks identical to the grid, every year and bar size (4h, 8h, 1d, 1h; 15m in 2020) |
 | B2. Readings | Each held setting recomputed at every bar close from the bars closed so far | 0 differences in about 15 million readings (band at 1h: every 4th close) |
-| C. Account | One account per coin. Target share = the mean of the held settings' readings. An order is placed only when that target changes (netted across settings), filled at the next bar's open, 12 bp a side; between orders the position drifts with the price | Within -1.2% to +0.8% of the grid's slot formula per coin-slot; year within 5 points |
+| C. Account | One account per coin. Target share = the mean of the held settings' readings. An order is placed only when that target changes (netted across settings), filled at the next bar's open, 12 bp a side; between orders the position drifts with the price. The account trades from the first slot's start to the last slot's end | Within -1.2% to +0.8% of the grid's slot formula per coin-slot; year within 5 points |
+
+In this account the fee is paid from cash after the order. A full buy therefore leaves cash slightly below zero, and on a coin that goes to zero, wealth ends below zero: LUNA in 2022, where holding and some coin flips end at -100.2%. No other figure in this book changes at the printed precision. From the next use, the fee is taken inside the order instead: an order for a target share e buys e × W / (1 + fee), where W is the account's wealth, so cash never goes below zero.
 
 The pipeline session rebuilt account C blind from its written definition, on the archive bars, and got every figure below to the printed digit.
 
@@ -227,8 +229,16 @@ What it did on BTC, ETH and BNB:
 - about a third of holding's loss in the falling year;
 - a negative expectancy per trade in the falling year.
 
-It was chosen after seeing 2020 to 2022 on these coins, so it is a hypothesis. It has not yet passed:
-1. other coins: the point-in-time lists of `config/universe_pit.yaml`, declared in section 6;
+It was chosen after seeing 2020 to 2022 on these coins, so it is a hypothesis.
+
+On other coins in the same years (section 6.1), it passed marks (a), (b) and (d) in all 12 year × bar-size cells. Mark (c) failed in 2022 and at 1d in 2021, as on BTC, ETH and BNB. On the median unseen coin it did the following:
+- +75% to +84% against holding's +95% in 2020, and +146% to +156% against +231% in 2021;
+- about 42% lost in 2022, against holding's 87%;
+- a worst tenth of fortnights about a third to a half of holding's;
+- a negative median fortnight in every cell.
+
+It has not yet passed:
+1. a later period: the coin test reads the same years it was chosen on;
 2. a sideways reader scaled in clock time, judged on kept, took and sideways together;
 3. a falling market. Nothing tested here earns in 2022; the band only loses less than holding;
 4. 2023, the sealed year, read once if and when the owner decides.
@@ -255,7 +265,7 @@ Never conclude from a number pooled over years, coins or families. When a table 
 
 ## 5. Open questions, in order
 
-1. Does the band carry to coins it has not seen? Declared in section 6.
+1. Does the band carry to coins it has not seen? Answered in section 6.1: yes as a slow-trend layer in 2020 to 2022, with a negative median fortnight and nothing above cash in 2022.
 2. The setup-hunter design the owner set out (section 3): which hunters, which setups, and how coverage of opportunity is measured.
 3. A sideways reader in clock time (efficiency ratio or ADX over a fixed time span, or the higher bar size's phase), judged on all three phase numbers.
 4. Mean-reversion rules on the same atoms: are they the specialists for sideways stretches that trend rules lack, and does anything earn in a falling year?
@@ -316,3 +326,88 @@ Declared 2026-12-08, before either session has run any part of it. Both sessions
 - the majority form;
 - the u10 row;
 - each mark with and without the coins served from the archive.
+
+### 6.1 Results (run 2026-12-08 and 2026-12-09)
+
+**Agreement.** Both sessions built the test from the text above and exchanged their tables. Every slot figure, phase profile and mark agreed to the printed digit. Two differences were traced to their cause, and neither is in the readings:
+- **Orders and cost.** This session's account went on trading after the last slot's end, up to the year end. Both accounts now stop at the last slot's end, as in 2.6 C. Over all 384 coin × bar-size tasks, the rerun changed orders and cost and nothing else.
+- **Bars.** The pipeline session read the monthly archive; this session read the REST feed, the declared source. On a few 1h bars of smaller coins the two disagree ("Two Binance sources" below). Run on archive bars, this session's code gives the pipeline session's figures exactly: for IOTA 2021 at 1h, share +150.34% and majority +148.89%, against +150.11% and +151.72% on REST bars. The figures here are the REST ones. The disagreement moves round-trip counts by a few per coin, puts one coin on the other side of the unmarked majority-above-share count (21 against 20 in 2021 at 1h) and shifts three median order counts by 1 or 2. No mark and no median slot figure moves.
+
+**Coins.**
+- 2020: 31 coins. Excluded by the entry rule: BCH, XTZ, KAVA, TROY, RVN, CHZ.
+- 2021: 36 coins. ERD stopped trading on 2020-08-31, so it has no slot.
+- 2022: 35 coins. Excluded: GALA, DYDX.
+
+Every coin was served by REST, delisted ones included, so the rows without archive coins equal the rows with all coins. LUNA was also read from REST, against the text of the declaration, and cut at 2022-05-20; its last bar is 2022-05-13. REST still serves the classic LUNA history under LUNAUSDT up to that date. Its 1h bars equal the archive's except on 2 incident hours shared with the other coins ("Two Binance sources" below).
+
+**Median coin, band in share form, through the account of 2.6 C.** Worst tenth = the mean of the lowest tenth of fortnights. The orders and cost columns are per coin over the scored window; cost is a share of start capital.
+
+| Year | Bar | Fortnight median | Fortnights up | Worst tenth | Year | Majority form, year | Short group, year | Mean trip | Orders | Cost |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2020 | 1h | -0.7% | 44% | -12.0% | +75% | +74% | -37% | +2.2% | 5,563 | 7.5% |
+| 2020 | 4h | -0.4% | 48% | -11.7% | +79% | +85% | +17% | +4.2% | 1,792 | 4.1% |
+| 2020 | 8h | -0.3% | 48% | -11.8% | +84% | +101% | +42% | +5.3% | 958 | 3.4% |
+| 2020 | 1d | -0.3% | 48% | -12.0% | +80% | +100% | +47% | +6.8% | 337 | 2.6% |
+| 2021 | 1h | -1.0% | 44% | -22.3% | +146% | +140% | -22% | +4.7% | 5,550 | 11.8% |
+| 2021 | 4h | -1.1% | 44% | -22.8% | +153% | +141% | +13% | +8.5% | 1,798 | 6.5% |
+| 2021 | 8h | -1.1% | 44% | -22.4% | +156% | +165% | +63% | +10.6% | 959 | 5.4% |
+| 2021 | 1d | -1.1% | 44% | -22.3% | +148% | +193% | +92% | +13.7% | 338 | 4.6% |
+| 2022 | 1h | -2.7% | 24% | -13.5% | -42% | -34% | -67% | -2.2% | 5,194 | 3.3% |
+| 2022 | 4h | -2.6% | 24% | -14.0% | -42% | -32% | -51% | -3.5% | 1,737 | 1.8% |
+| 2022 | 8h | -2.5% | 28% | -13.3% | -42% | -34% | -46% | -4.2% | 941 | 1.5% |
+| 2022 | 1d | -2.3% | 24% | -13.3% | -41% | -32% | -43% | -5.3% | 335 | 1.2% |
+
+Buy and hold, median coin. 2020: fortnight median +3.7%, 60% of fortnights up, worst tenth -34.9%, year +95%. 2021: +2.5%, 52% up, -45.7%, +231%. 2022: -6.9%, 36% up, -34.3%, -87%.
+
+**Marks.** For (c) the cell shows kept and took for the band against the coin flips' median, on the median coin.
+
+| Year | Bar | (a) year above the median coin flip | (b) worst tenth better than holding | (c) kept / took, band vs flips | (d) year above the short group |
+|---|---|---|---|---|---|
+| 2020 | 1h | 31 of 31, pass | 31 of 31, pass | 0.54 / 0.46 vs 0.46 / 0.55, pass | 31 of 31, pass |
+| 2020 | 4h | 30 of 31, pass | 31 of 31, pass | 0.58 / 0.38 vs 0.49 / 0.56, pass | 29 of 31, pass |
+| 2020 | 8h | 30 of 31, pass | 31 of 31, pass | 0.59 / 0.36 vs 0.50 / 0.48, pass | 25 of 31, pass |
+| 2020 | 1d | 29 of 31, pass | 31 of 31, pass | 0.57 / 0.30 vs 0.50 / 0.58, pass | 27 of 31, pass |
+| 2021 | 1h | 36 of 36, pass | 36 of 36, pass | 0.60 / 0.48 vs 0.49 / 0.54, pass | 36 of 36, pass |
+| 2021 | 4h | 36 of 36, pass | 36 of 36, pass | 0.66 / 0.41 vs 0.51 / 0.56, pass | 36 of 36, pass |
+| 2021 | 8h | 36 of 36, pass | 36 of 36, pass | 0.67 / 0.44 vs 0.54 / 0.62, pass | 34 of 36, pass |
+| 2021 | 1d | 21 of 36, pass | 36 of 36, pass | 0.68 / 0.42 vs 0.50 / 0.30, fail (took) | 32 of 36, pass |
+| 2022 | 1h | 35 of 35, pass | 35 of 35, pass | 0.32 / 0.26 vs 0.48 / 0.55, fail (kept) | 35 of 35, pass |
+| 2022 | 4h | 34 of 35, pass | 35 of 35, pass | 0.41 / 0.27 vs 0.52 / 0.54, fail (kept) | 31 of 35, pass |
+| 2022 | 8h | 35 of 35, pass | 35 of 35, pass | 0.41 / 0.28 vs 0.50 / 0.57, fail (kept) | 28 of 35, pass |
+| 2022 | 1d | 33 of 35, pass | 35 of 35, pass | 0.45 / 0.28 vs 0.54 / 0.45, fail (kept) | 23 of 35, pass |
+
+**Without a mark.**
+- 2022 against cash: the band's year is above cash on 0 of 35 coins at every bar size.
+- Band year above holding's: 2020 on 10 to 14 of 31 coins, 2021 on 12 to 16 of 36, 2022 on 34 to 35 of 35.
+- Mean round trip above zero: 2020 on 29 or 30 of 31 coins, 2021 on 36 of 36, 2022 on 0 or 1 of 35. The median trip loses in every cell (-0.9% to -5.3%), and the win rate is 22% to 44%.
+- Majority form: its year is above the share form's on 14 to 17 of 31 coins in 2020, 17 to 23 of 36 in 2021 and 22 to 28 of 35 in 2022. Neither form is better on coins in general.
+- u10 row (5, 6 and 7 coins; it carries survivorship). Band year: +146% to +173% against holding's +186% in 2020, +278% to +304% against +386% in 2021, -41% to -42% against -73% in 2022. Worst tenth: -10.6% to -10.8% against -30.2%, -23.5% to -24.3% against -37.7%, -12.4% to -13.0% against -29.6%. (a) and (b) pass in all 12 cells. (c) fails in 2021 at 1d and in 2022 at 1h, 4h and 8h. (d) fails in 2022 at 8h and 1d (3 of 7). The band is above cash on 0 of 7 coins in 2022.
+
+**Reading.**
+- **The band carries to coins it has not seen, in the same years.** Marks (a), (b) and (d) pass in all 12 cells, and (b) holds on every coin. On the median coin, the band's worst tenth of fortnights is about a third of holding's in 2020 and 2022, and about half in 2021. Its year is +75% to +84% against holding's +95% in 2020, and +146% to +156% against +231% in 2021. In 2022 it loses about 42%, against holding's 87%.
+- **(c) fails where it failed on BTC, ETH and BNB (2.8, H2).** In the falling year, the band keeps less of the up legs than the coin flips: the rallies of 2022 are short, and a 16 to 64 day trend rule joins them late. At 1d in 2021, the flips' took is unusually low (0.30).
+- **It does not make good fortnights on its own.** The median fortnight is negative in every cell (-0.3% to -2.7%). Fewer than half of the fortnights are up in the rising years, and a quarter in 2022. The year comes from a minority of large fortnights. The median round trip loses, and the mean trip is positive only because the wins are large.
+- **Nothing earns in a falling market.** No coin ends 2022 above cash.
+- Verdict on open question 1: yes, as a slow-trend layer that sits out most of the deep fortnights. It is not a source of steady two-week returns, and it does not earn in a falling year. Both gaps are for the other hunters of section 3.
+
+**Two Binance sources.** Binance serves klines two ways:
+- the REST API, the feed a live bot reads;
+- monthly kline files at data.binance.vision.
+
+For BTC, ETH and BNB they agree on every bar (2.6 A). On the other coins, 1h bars were compared over each year's full span (from 1 March of the year before), for every coin of each year's list:
+- **The same bars exist on both sides.** No coin has a bar in one source and not in the other.
+- **Values differ on a few bars per coin:** 1 to 2 in the 2020 span, 0 to 9 in 2021 and 0 to 10 in 2022.
+- **Incident hours shared across coins** (close stamps, UTC): 2020-12-21 14:00 on every coin trading then, and 2021-04-23 02:00 on nearly all. Also 2021-01-11 09:00 and 2022-04-13 06:00 on many, and 2021-10-29 on a few.
+- **Scattered single bars in December 2021.** On these the monthly file often has a flat bar (high = low = close) with a tiny volume, where REST has a full range.
+- The most affected coins, by differing bars: AXS and LRC 10, CHZ, ICP and CRV 9, IOTA, IOTX and DYDX 8.
+
+**REST is the correct one.** Four disputed bars were rebuilt from Binance's own trade records (the daily aggTrades files of data.binance.vision):
+- IOTA, the bar closing 2021-12-24 18:00;
+- FET, 2020-12-21 14:00 and 2021-04-23 02:00;
+- CHZ, 2021-12-02 08:00.
+
+On all four, the REST kline equals the bar built from the trades in open, high, low, close and volume. The monthly file is short of trades. For example, IOTA's bar holds 57 units in the monthly file against 291,120 traded, and its close is 1.2736 against the traded 1.2805.
+
+So the monthly kline files are incomplete on these hours, and anything built from them inherits the gap. The pipeline session's cached months equal the monthly files on the incident hours.
+
+Rule from here: klines come from REST, or are built from trades. A monthly kline file is used only for a pair REST does not serve, and is then checked against its aggTrades on a sample of hours.
