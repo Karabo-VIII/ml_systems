@@ -408,6 +408,20 @@ For BTC, ETH and BNB they agree on every bar (2.6 A). On the other coins, 1h bar
 
 On all four, the REST kline equals the bar built from the trades in open, high, low, close and volume. The monthly file is short of trades. For example, IOTA's bar holds 57 units in the monthly file against 291,120 traded, and its close is 1.2736 against the traded 1.2805.
 
-So the monthly kline files are incomplete on these hours, and anything built from them inherits the gap. The pipeline session's cached months equal the monthly files on the incident hours.
+So the monthly kline files are incomplete on these hours, and anything built from them inherits the gap.
+
+The pipeline found the same thing earlier and independently. Its 2020 certification of the u10 build flagged the 1m kline files on all ten coins: "28 traded minutes in 1 kline-file outage, venue side, trades authoritative, first 2020-12-21 13:20 UTC". On the same build, the check against REST found 0 differing bars at every bar size. So three sources agree: the trades and REST match, and the monthly kline file is short.
+
+**What read the monthly files.**
+- **Pipeline bars:** not affected. They are built from aggTrades; the kline files serve only as a reference check.
+- **`strategy/feed.py`:** reads REST only.
+- **The local kline cache** (`runs/klines`) is mixed. The u10 coins were fetched from REST. Every other coin was filled from the monthly files, at every bar size from 15m to 1d.
+- **Studies that read those monthly-file months:**
+  - `static_wider_v1`: 15m to 4h, 2020 to 2022, the 30 other coins of round 3;
+  - `static_wider_2022_v1`: 1h, 2h and 4h;
+  - the pipeline session's side of this coin test.
+- **Studies that read REST months only:** those on BTC, ETH, BNB and the u10 coins (the census, the second pass, the exit menu, the live check).
+
+The census bounds the effect at 1 to 10 hourly bars per coin over three years. Repairing the cache (dropping the monthly-file months so the feed refetches from REST) is the owner's call. Until then, a study on coins outside u10 states which source it read.
 
 Rule from here: klines come from REST, or are built from trades. A monthly kline file is used only for a pair REST does not serve, and is then checked against its aggTrades on a sample of hours.
