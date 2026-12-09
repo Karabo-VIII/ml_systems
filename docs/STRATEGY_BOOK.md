@@ -515,13 +515,13 @@ This test reads data already seen (2020 to 2022), so a working strategy here is 
 | all four (the band) | +75% / +150% / -40%; +2.3% / +4.5% / -2.0% | +82% / +155% / -39%; +4.4% / +8.5% / -3.3% | +85% / +157% / -39%; +5.4% / +10.4% / -3.9% | -12% / -21% to -22% / -13% | 11.6% / 6.3% / 5.3% |
 
 **Reading.**
-- **Every family gives a working strategy at 16 to 64 days and at 8 days.** For the long group, that holds at every bar size from 15m to 8h, and at 1d for all but breakout. No coin or setting is chosen.
-- **The short lookbacks (6 hours to 4 days) work only at 4h and 8h.** Below 4h the fee turns the mean trip negative in 2020 and 2021. A 6-hour to 4-day trend rule costs 45% to 100% of start capital a year in fees at 15m to 4h.
-- **Moving averages are the strongest family on the year.** Their long group gives the highest median-coin year at every bar size (+91% to +102% in 2020, +162% to +164% in 2021).
-- **Breakout loses least.** Its worst tenth is the shallowest (-9% to -11% in 2020 and 2022) and it loses least in 2022 (-30% to -31%), but it earns least in rising years.
+- **Every family gives a working strategy at 16 to 64 days and at 8 days.** The long group works for every family at every bar size from 15m to 8h, and at 1d for all but breakout. The mid group works for every family from 30m to 8h: oscillators fail at 15m, and moving averages and breakout fail at 1d. No coin or setting is chosen.
+- **The short lookbacks (6 hours to 4 days) work only at 4h and 8h.** Below 4h the fee turns the mean trip negative in 2020 and 2021. In 2021 the short groups cost 16% to 103% of start capital in fees at 15m to 4h.
+- **Moving averages are the strongest family on the year.** Their long group gives the highest median-coin year at every bar size (+87% to +102% in 2020, +162% to +164% in 2021).
+- **Breakout loses least.** Its long group has the shallowest worst tenth (-9% to -11% in 2020 and 2022) and loses least in 2022 (-27% to -34%), but it earns least in rising years.
 - **The oscillators pay too much in fees below 4h.** Their long group costs 32% to 87% a year at 15m to 1h, against 9% to 16% for moving averages.
-- **Expectancy per trade:** the mean trip is positive in 2020 and 2021 in every working cell, and negative in 2022 in every cell. The median trip is negative everywhere, and the win rate is 17% to 43%. The money is in the few long trips.
-- **Nothing earns in 2022.** At most 4 of 38 coins end above cash in any cell. Every working strategy loses less than holding (-30% to -48% against -84%), and its worst tenth of fortnights is a third to a half of holding's.
+- **Expectancy per trade:** the mean trip is positive in 2020 and 2021 in every working cell, and negative in 2022 in every cell. The median trip is negative everywhere, and the win rate is 17% to 43% in 2021. The money is in the few long trips.
+- **Nothing earns in 2022.** At most 4 of 38 coins end above cash in any cell. Every working strategy loses less than holding (-29% to -67% against -84%). Its worst tenth of fortnights is about a third to two thirds of holding's.
 - **The families are not four independent strategies.** At 16 to 64 days they mostly hold the same coins at the same times, which is why the band (all four) sits in the middle of them. Combining families does not diversify much; choosing one changes the trade-off between year and depth.
 - This reads data already seen, so each working cell is a candidate, not a result.
 
