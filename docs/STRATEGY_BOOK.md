@@ -585,7 +585,7 @@ Time in the market, 4h, mean over coins (2020 / 2021 / 2022):
 - squeeze: 0.22 / 0.19 / 0.15;
 - z-score revert: 0.22 / 0.26 / 0.35.
 
-The medians over coins are within 0.01 of these, except the band in 2020 (0.50).
+The medians over coins are within 0.01 of these.
 
 1h and 1d show the same pattern (scratch `oppsum.txt`, pooled).
 
