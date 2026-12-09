@@ -183,7 +183,7 @@ Everything in 2.5 was run again the way a live bot would, on klines read from th
 
 In this account the fee is paid from cash after the order. A full buy therefore leaves cash slightly below zero, and on a coin that goes to zero, wealth ends below zero: LUNA in 2022, where holding and some coin flips end at -100.2%. No other figure in this book changes at the printed precision. From the next use, the fee is taken inside the order instead: an order for a target share e buys e × W / (1 + fee), where W is the account's wealth, so cash never goes below zero.
 
-The pipeline session rebuilt account C blind from its written definition, on the archive bars, and got every figure below to the printed digit.
+The pipeline session rebuilt account C blind from its written definition, with its own code on its cached bars, and got every figure below to the printed digit. For BTC, ETH and BNB those cached bars are REST months, so this was a second build on the same source, not a second source.
 
 Live account, 4h bars (median coin). Trips are per setting per coin while held; net of 12 bp a side.
 
@@ -384,7 +384,7 @@ Buy and hold, median coin. 2020: fortnight median +3.7%, 60% of fortnights up, w
 - u10 row (5, 6 and 7 coins; it carries survivorship). Band year: +146% to +173% against holding's +186% in 2020, +278% to +304% against +386% in 2021, -41% to -42% against -73% in 2022. Worst tenth: -10.6% to -10.8% against -30.2%, -23.5% to -24.3% against -37.7%, -12.4% to -13.0% against -29.6%. (a) and (b) pass in all 12 cells. (c) fails in 2021 at 1d and in 2022 at 1h, 4h and 8h. (d) fails in 2022 at 8h and 1d (3 of 7). The band is above cash on 0 of 7 coins in 2022.
 
 **Reading.**
-- **The band carries to coins it has not seen, in the same years.** Marks (a), (b) and (d) pass in all 12 cells, and (b) holds on every coin. On the median coin, the band's worst tenth of fortnights is about a third of holding's in 2020 and 2022, and about half in 2021. Its year is +75% to +84% against holding's +95% in 2020, and +146% to +156% against +231% in 2021. In 2022 it loses about 42%, against holding's 87%.
+- **The band carries to coins it has not seen, in the same years.** Marks (a), (b) and (d) pass in all 12 cells, and (b) holds on every coin. On the median coin, the band's worst tenth of fortnights is about a third of holding's in 2020, about half in 2021 and about two fifths in 2022. Its year is +75% to +84% against holding's +95% in 2020, and +146% to +156% against +231% in 2021. In 2022 it loses about 42%, against holding's 87%.
 - **(c) fails where it failed on BTC, ETH and BNB (2.8, H2).** In the falling year, the band keeps less of the up legs than the coin flips: the rallies of 2022 are short, and a 16 to 64 day trend rule joins them late. At 1d in 2021, the flips' took is unusually low (0.30).
 - **It does not make good fortnights on its own.** The median fortnight is negative in every cell (-0.3% to -2.7%). Fewer than half of the fortnights are up in the rising years, and a quarter in 2022. The year comes from a minority of large fortnights. The median round trip loses, and the mean trip is positive only because the wins are large.
 - **Nothing earns in a falling market.** No coin ends 2022 above cash.
@@ -394,12 +394,13 @@ Buy and hold, median coin. 2020: fortnight median +3.7%, 60% of fortnights up, w
 - the REST API, the feed a live bot reads;
 - monthly kline files at data.binance.vision.
 
-For BTC, ETH and BNB they agree on every bar (2.6 A). On the other coins, 1h bars were compared over each year's full span (from 1 March of the year before), for every coin of each year's list:
+1h bars were compared over each year's full span (from 1 March of the year before), for every coin of each year's list, and for BTC, ETH and BNB from 2020-03 to 2022-12:
 - **The same bars exist on both sides.** No coin has a bar in one source and not in the other.
 - **Values differ on a few bars per coin:** 1 to 2 in the 2020 span, 0 to 9 in 2021 and 0 to 10 in 2022.
 - **Incident hours shared across coins** (close stamps, UTC): 2020-12-21 14:00 on every coin trading then, and 2021-04-23 02:00 on nearly all. Also 2021-01-11 09:00 and 2022-04-13 06:00 on many, and 2021-10-29 on a few.
 - **Scattered single bars in December 2021.** On these the monthly file often has a flat bar (high = low = close) with a tiny volume, where REST has a full range.
 - The most affected coins, by differing bars: AXS and LRC 10, CHZ, ICP and CRV 9, IOTA, IOTX and DYDX 8.
+- **BTC, ETH and BNB are short too:** BTC on 8 bars, ETH and BNB on 7 each over 2020-03 to 2022-12. The bars are the incident hours above, plus 2020-10-27 07:00 and 2021-12-24 and 27. On BTC's 2020-12-21 14:00 bar, the volume is 2,830 against 3,685 and the close 22,646.53 against 22,681.32. Check 2.6 A did not see this because it compared REST with the cache, and for these coins the cache holds REST months. The pipeline session found the same bars independently.
 
 **REST is the correct one.** Four disputed bars were rebuilt from Binance's own trade records (the daily aggTrades files of data.binance.vision):
 - IOTA, the bar closing 2021-12-24 18:00;
