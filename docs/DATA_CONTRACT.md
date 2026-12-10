@@ -283,6 +283,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `strategy/engine.py` | Backtest engine |
 | `strategy/explore.py` | Second-pass analysis: the freeze for the sealed year, the frozen book, and the generated results document `docs/STRATEGY_STATIC_V2.md` |
 | `strategy/feed.py` | Bars for the paper engine: pipeline gold (15m as the exact aggregate of 5m) and Binance public klines, with a bar-for-bar comparison of the two |
+| `strategy/groups.py` | Rule groups (a family at a clock lookback group) as one netted position per coin, and a bar-by-bar shared-account portfolio over many coins with charged rebalancing and a minimum order size; the live decision reads only the last 256 days of closed bars; sends no order |
 | `strategy/indicators.py` | Indicator building blocks, each computed from past bars only |
 | `strategy/ledger.py` | Expectancy ledger: round trips of any list of specs, tagged with the market state as of the decision bar (own trend, BTC trend, breadth, volatility tercile on the previous year's breakpoints) |
 | `strategy/nulls.py` | Circular-shift test of timing skill |
@@ -314,6 +315,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `tests/test_features_align.py` | Feature and as-of join tests |
 | `tests/test_explore.py` | Second-pass analysis: the combined p-value, scaled settings, and the layer index against the specs the runner evaluates |
 | `tests/test_fx.py` | Offline FX pipeline tests |
+| `tests/test_groups.py` | Rule groups: settings follow the clock lookback, a live decision equals one pass and reads no later bar, the stepped account equals the book's netted account, a free rebalance is the average of the coins, a charged one pays its turnover, an order under the minimum waits, a stopped coin is sold |
 | `tests/test_import_fx.py` | `mlsys import-fx`: an imported hour equals the decoder's output for the same ticks, the day-file and weekend rules, kept hours, rejected day files (HistData lineage included), and the command |
 | `tests/test_inspect.py` | Inspect summaries and scoped independent validation |
 | `tests/test_fx_smoke.py` | Optional live Dukascopy smoke |
