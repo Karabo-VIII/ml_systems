@@ -255,6 +255,13 @@ read_2023:
   - monthly return of every group and of hold, top 25 and top 50, 2020-2023 side by side
   - 2023 year return, worst month and largest drawdown against hold
   - orders and fees per year
+  added_before_read:
+    utc: '2026-12-11'
+    why: the checks above are passed by any position smaller than holding; these test the timing itself
+    C4: the group's 2023 year beats a static position of the same average size on each coin (that coin's 2023 hold fortnights times
+      the group's mean share there), on the portfolio and on more than half the coins
+    C5: the mean round trip after fees of the group's settings in 2023 is above 0 (in at the open after a long reading, out at the
+      open after it ends, 12 bp each way), pooled over the coins and on more than half of them
   checks:
     C1: 2023 year return above 0
     C2: 2023 worst month milder than hold's
