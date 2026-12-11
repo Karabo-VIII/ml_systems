@@ -29,6 +29,9 @@ less history than that). The closed bars of a coin and bar size are kept once
 for all books, under ``runs/groups/_shared/bars/``. A coin
 with no bar for three bar widths is sold at its last close.
 
+``live --loop`` asks Windows not to sleep while it runs: a sleeping machine
+misses bars, which the next tick replays and flags late.
+
 Nothing here sends an order. ``plan`` turns the paper positions into the
 market orders a real account of the given capital would need, through the
 venue rules, guards and journal of ``strategy.orders``; ``--executor dry``
@@ -371,6 +374,16 @@ def rank(year: int, get=None) -> dict:
 # command line
 # --------------------------------------------------------------------------
 
+def keep_awake() -> bool:
+    """Ask Windows not to sleep while this process runs (closing a laptop lid still sleeps it).
+    A sleep means missed bars, replayed late at the next tick. Elsewhere this does nothing."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+    return bool(ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED))
+
+
 def _book_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--group", required=True, nargs="+")
     p.add_argument("--top", type=int, default=25, choices=[25, 50])
@@ -442,6 +455,8 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print("nothing sent, nothing written: pass --executor dry to fill these into the simulated account")
         return rc
+    if a.loop:
+        keep_awake()
     while True:
         for b in books:
             try:
