@@ -1,0 +1,33 @@
+# Design D1, the first strategy design taken towards live trading.
+# Run it with strategy/group_live.py (`preflight`, `trade`); everything it trades is fixed here.
+id: d1
+name: slow trend, moving averages over 16 to 64 days
+group: 8h-trend_ma-long          # a frozen group of config/strategy_groups_frozen.yaml (155 settings)
+top: 25                          # the first 25 coins of the year's list
+paper_capital_usdt: 10000        # the paper ledger's unit; a run's capital scales its orders
+capital:
+  limit_usdt: 10000              # a run with more capital is refused; raising it is a committed change to this file
+  min_usdt: 2500                 # under this a plan is refused: USDT 100 a coin, orders under the venue minimum pile up
+  recommended_usdt: 10000        # measured: USDT 10,000 tracks the table within a point a year, USDT 1,000 loses 10-17
+executors: [dry, testnet, live]  # dry: simulated account; testnet: Binance spot test network; live: Binance spot
+live:
+  allowed: false                 # the owner sets true in a commit, and also arms each run (MLSYS_LIVE_ARM=<book id>)
+data: >-
+  Online only. Each tick reads the venue's public klines; the last ~350 days of 8h bars per coin are kept in
+  runs/groups/_shared/bars so a tick asks only for what closed since the last one. Nothing else is stored.
+trading: >-
+  Each coin gets capital / 25. Its position is that share times the fraction of the 155 settings that read long at the
+  last 8h close (00:00, 08:00, 16:00 UTC), as market orders a few seconds after the bar opens. Coins still trading
+  are set back to equal capital at each month start. Orders under USDT 10 wait until the gap is larger. A coin that
+  stops trading is sold. The list is re-ranked each 1 January (Q4 quote volume of the year before, 128 days of
+  history), which starts a new book.
+evidence:
+  frozen: config/strategy_groups_frozen.yaml (598759d1), read on the unseen 2023 once
+  year_top25_pct: {2020: "+118", 2021: "+212", 2022: "-35", 2023: "+68"}  # monthly charged account, USDT 10,000; hold +135 +285 -78 +109
+  worst_month_top25_pct: {2020: "-10.4", 2021: "-9.8", 2022: "-12.1", 2023: "-4.8"}
+  orders_and_fees_top25: {2020: "12597 / 354", 2021: "16207 / 621", 2022: "7411 / 143", 2023: "10877 / 253"}   # on USDT 10,000
+  timing_check_C4: >-
+    beats a static position of the same average size on the portfolio in 2020, 2021 and 2023 and on 16 of 25 coins in 2023;
+    in 2022 it lost about what a half-size position lost (the timing did not protect)
+  what_it_is: a smaller market position tilted towards coins that keep rising; not crash protection
+  bar_size: the same decisions at 15m to 1d within a point a month; 8h is chosen for the fewest orders

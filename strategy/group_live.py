@@ -6,6 +6,11 @@
     python -m strategy.group_live status --group 8h-trend_ma-long --top 25 --year 2026
     python -m strategy.group_live plan --group 8h-trend_ma-long --top 25 --year 2026 --capital 10000 [--executor dry]
 
+    # a design (config/design_d1.yaml): checks, then trading through an executor
+    python -m strategy.group_live preflight --design config/design_d1.yaml --capital 10000 --executor dry
+    python -m strategy.group_live trade --design config/design_d1.yaml --capital 10000 --executor dry|testnet|live [--loop]
+    python -m strategy.group_live design-status --design config/design_d1.yaml
+
 The groups, their settings and the account are those of
 ``config/strategy_groups_frozen.yaml``: a group's settings are rebuilt by
 ``strategy.groups`` and must match the frozen fingerprint, or nothing runs.
@@ -32,7 +37,14 @@ with no bar for three bar widths is sold at its last close.
 ``live --loop`` asks Windows not to sleep while it runs: a sleeping machine
 misses bars, which the next tick replays and flags late.
 
-Nothing here sends an order. ``plan`` turns the paper positions into the
+``trade`` runs a design (``config/design_d1.yaml``): ``preflight`` checks,
+then at each step the paper tick, the orders that move the chosen account
+(dry, test network, or live through ``strategy.venue_live``, which needs the
+design's ``live.allowed``, an arming variable and keys) to the paper
+positions scaled to ``--capital``, and a reconciliation of the account
+against the order journal; any disagreement stops trading.
+
+``live``, ``status`` and ``plan`` send nothing. ``plan`` turns the paper positions into the
 market orders a real account of the given capital would need, through the
 venue rules, guards and journal of ``strategy.orders``; ``--executor dry``
 fills them into a simulated account. Files, under ``runs/`` and never tracked:
@@ -381,6 +393,136 @@ def rank(year: int, get=None) -> dict:
 # command line
 # --------------------------------------------------------------------------
 
+VENUE_FEE = 0.001          # Binance spot taker fee at the base tier; the backtest's 12 bp adds 2 bp of slippage
+EXECUTORS = ("dry", "testnet", "live")
+CLOCK_LIMIT_MS = 1000      # signed requests fail when the local clock is far from the venue's
+
+
+# --------------------------------------------------------------------------
+# a design: the book it trades, preflight checks, and one trading step
+# --------------------------------------------------------------------------
+
+def load_design(path: str) -> dict:
+    d = yaml.safe_load((repo_root() / path).read_text(encoding="utf-8"))
+    for k in ("id", "group", "top", "paper_capital_usdt", "capital", "live"):
+        if k not in d:
+            raise KeyError(f"{path}: the design has no {k!r}")
+    return {**d, "path": str(path)}
+
+
+def design_book(design: dict, year: int, fz: dict | None = None, out: str = OUT) -> dict:
+    return make_book(design["group"], int(design["top"]), year, float(design["paper_capital_usdt"]), fz, out)
+
+
+def make_executor(name: str, book: dict, design: dict, capital: float, out: str = OUT):
+    """The account the orders go to; each executor keeps its own journal next to the paper state."""
+    d = live_dir(book, out)
+    journal = orders.Journal(d / f"orders_journal_{name}.jsonl")
+    if name == "dry":
+        return orders.DryRun(d / "orders_dry_account.json", journal, VENUE_FEE, funding={"USDT": float(capital)})
+    if name == "testnet":
+        return orders.SpotTestnet(journal)
+    if name == "live":
+        from strategy import venue_live                     # the only module that can reach the production endpoint
+        return venue_live.SpotLive(journal, book["id"], design["live"].get("allowed"))
+    raise ValueError(f"executor is one of {EXECUTORS}")
+
+
+def preflight(book: dict, design: dict, capital: float, executor: str, ex, filters: dict, prices: dict,
+              local_ms: int, venue_ms: int, out: str = OUT) -> list[tuple[str, str, str]]:
+    """Every check a run makes before its first order: (check, PASS | WARN | FAIL, detail).
+    ``ex`` is the executor, or the exception that stopped it from being made."""
+    out_: list[tuple[str, str, str]] = []
+    add = lambda name, ok, detail, bad="FAIL": out_.append((name, "PASS" if ok else bad, detail))
+    cap = design["capital"]
+    add("design", True, f"{design['id']}: {book['group']}, {len(book['members'])} settings matching the frozen fingerprint, "
+                        f"top {book['top']} of {book['year']}")
+    year_now = time.gmtime(local_ms / 1000).tm_year
+    add("coin list", book["year"] == year_now, f"list of {book['year']}, this is {year_now}" +
+        ("" if book["year"] == year_now else f": run `rank --year {year_now}` and start a new book"), "WARN")
+    add("capital limit", capital <= float(cap["limit_usdt"]), f"{capital:,.0f} against the design's limit {float(cap['limit_usdt']):,.0f}")
+    add("capital minimum", capital >= float(cap["min_usdt"]), f"{capital:,.0f}, minimum {float(cap['min_usdt']):,.0f} "
+        f"({capital / book['top']:,.0f} a coin)")
+    if capital >= float(cap["min_usdt"]):
+        add("capital size", capital >= float(cap["recommended_usdt"]), f"under {float(cap['recommended_usdt']):,.0f} small "
+            "orders wait for the minimum and the book lags its backtest", "WARN")
+    missing = [s for s in book["coins"] if s not in filters]
+    halted = [s for s in book["coins"] if s in filters and filters[s].status != "TRADING"]
+    other = [s for s in book["coins"] if s in filters and filters[s].quote != "USDT"]
+    add("venue rules", not (missing or halted or other), "all coins trading in USDT" if not (missing or halted or other) else
+        f"no rules {missing}, not trading {halted}, other quote {other}")
+    noprice = [s for s in book["coins"] if not (prices.get(s) or 0) > 0]
+    add("prices", not noprice, "a price for every coin" if not noprice else f"no price for {noprice}")
+    mins = [float(f.min_notional) for f in filters.values()] or [0.0]
+    add("order minimum", max(mins) <= 10.0, f"largest venue minimum {max(mins):g} USDT; the books hold back orders under 10", "WARN")
+    drift = abs(int(venue_ms) - int(local_ms))
+    add("clock", drift <= CLOCK_LIMIT_MS, f"local clock {drift} ms from the venue's", "FAIL" if executor != "dry" else "WARN")
+    d = live_dir(book, out)
+    width = feed.WIDTH_MS[book["cadence"]]
+    if (d / "state.json").is_file():
+        st = json.loads((d / "state.json").read_text(encoding="utf-8"))
+        age = (local_ms - int(st["updated_ms"])) / 1000.0
+        add("paper state", age <= width / 1000.0 + 120, f"last tick {age:,.0f}s ago (a tick takes in missed bars before any order)", "WARN")
+    else:
+        add("paper state", True, "none yet: the first tick decides at the last close and fills at the forming open")
+    add("kill switch", not orders.kill_switch_on(d / orders.KILL_NAME), f"{d / orders.KILL_NAME} is present: the plan sells everything", "WARN")
+    if isinstance(ex, Exception):
+        add("executor", False, f"{executor}: {ex}")
+        return out_
+    add("executor", True, f"{executor} ({ex.name})")
+    try:
+        bal = ex.balances()
+    except Exception as exc:                                    # the account cannot be read: no order
+        add("account", False, f"balances could not be read: {type(exc).__name__}: {exc}")
+        return out_
+    rows = ex.journal.rows()
+    diffs = orders.reconcile(orders.expected_holdings(rows, book["id"]), bal, {s: filters[s] for s in book["coins"] if s in filters}, prices)
+    add("reconcile", not diffs, "the account holds what the journal says" if not diffs else
+        "; ".join(f"{x.asset} journal {orders._plain(x.expected)} account {orders._plain(x.actual)}" for x in diffs))
+    if not any("executed_qty" in r for r in rows):
+        free = float(bal.get("USDT", 0))
+        add("cash", free >= capital, f"{free:,.2f} USDT free for a new book of {capital:,.0f}")
+    if executor == "testnet":
+        add("test network coins", False, "the test network lists only some coins; orders on the others are rejected", "WARN")
+    if executor == "live":
+        r = ex.restrictions()
+        add("key: withdrawals", r.get("enableWithdrawals") is False, "withdrawals must be disabled on the trading key")
+        add("key: spot trading", r.get("enableSpotAndMarginTrading") is True, "spot trading must be enabled")
+        add("key: IP whitelist", r.get("ipRestrict") is True, "restrict the key to this machine's IP", "WARN")
+        add("account can trade", ex.can_trade(), "canTrade")
+        fee = ex.commission(book["coins"][0]).get("taker", 1.0)
+        add("fee", fee <= VENUE_FEE, f"taker {fee * 1e4:g} bp (the backtest charged 10 bp + 2 bp slippage)", "WARN")
+        burn = ex.bnb_burn()
+        add("BNB fees", not (burn and "BNBUSDT" in book["coins"]), "fees paid in BNB while the book holds BNB: its BNB cannot reconcile")
+    return out_
+
+
+def trade_once(book: dict, design: dict, capital: float, ex, out: str = OUT, now_ms: int | None = None,
+               fetch=feed.binance, market=None, tolerance: float = 1.0) -> dict:
+    """One step: the paper tick, then (if it took in a bar, or the kill switch is on) the orders that move the account to
+    the paper positions scaled to ``capital``, then a reconciliation. A disagreement stops trading (Refused)."""
+    events = tick(book, out, now_ms, fetch)
+    d = live_dir(book, out)
+    kill = orders.kill_switch_on(d / orders.KILL_NAME)
+    if not events and not kill:
+        return {"events": 0, "orders": []}
+    state = orders.read_state(d / "state.json")
+    filters, prices = market(book["coins"]) if market else (orders.fetch_filters(book["coins"]), orders.fetch_prices(book["coins"]))
+    now = orders._now_ms() if now_ms is None else int(now_ms)
+    guards = orders.Guards(float(design["capital"]["limit_usdt"]), feed.WIDTH_MS[book["cadence"]] / 1000.0 + 120.0, d / orders.KILL_NAME)
+    p = plan(book, state, capital, ex, filters, prices, now, guards, ex.journal, VENUE_FEE)
+    fills = ex.execute(p.orders)
+    diffs = orders.reconcile(orders.expected_holdings(ex.journal.rows(), book["id"]), ex.balances(), filters, prices, tolerance)
+    rec = {"utc": feed.iso(now), "executor": ex.name, "capital": capital, "mode": p.mode, "events": len(events),
+           "orders": [{k: r.get(k) for k in ("symbol", "side", "quantity", "est_notional", "status", "executed_qty", "quote_qty")} for r in fills],
+           "residuals": len(p.residuals), "notes": p.notes, "differences": [(x.asset, str(x.expected), str(x.actual)) for x in diffs]}
+    with open(d / f"trade_{ex.name}.jsonl", "a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(rec, default=str) + "\n")
+    if diffs:
+        raise orders.Refused(f"the account and the journal disagree on {[x.asset for x in diffs]}: trading stops")
+    return rec
+
+
 def keep_awake() -> bool:
     """Ask Windows not to sleep while this process runs (closing a laptop lid still sleeps it).
     A sleep means missed bars, replayed late at the next tick. Elsewhere this does nothing."""
@@ -399,6 +541,55 @@ def _book_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--out", default=OUT)
 
 
+def _preflight_now(book: dict, design: dict, a, out: str):
+    try:
+        ex = make_executor(a.executor, book, design, a.capital, out)
+    except Exception as exc:                                    # reported as a failed check, not raised
+        ex = exc
+    filters, prices = orders.fetch_filters(book["coins"]), orders.fetch_prices(book["coins"])
+    checks = preflight(book, design, a.capital, a.executor, ex, filters, prices, orders._now_ms(), feed.binance_now_ms(), out)
+    for name, verdict, detail in checks:
+        print(f"  {verdict:4s}  {name:20s} {detail}")
+    return ex, [c for c in checks if c[1] == "FAIL"]
+
+
+def _design_cmd(a, fz: dict) -> int:
+    design = load_design(a.design)
+    book = design_book(design, a.year, fz, a.out)
+    if a.cmd == "design-status":
+        print("\n".join(status_lines(book, a.out)))
+        return 0
+    print(f"design {design['id']}, book {book['id']}: {a.executor}, capital {a.capital:,.0f} USDT "
+          f"({a.capital / book['top']:,.0f} a coin), {len(book['members'])} settings, {book['cadence']}")
+    ex, fails = _preflight_now(book, design, a, a.out)
+    if fails:
+        print(f"REFUSED: {len(fails)} checks failed; nothing traded", file=sys.stderr)
+        return 3
+    if a.cmd == "preflight":
+        print("preflight passed; nothing sent")
+        return 0
+    if a.loop:
+        keep_awake()
+    width = feed.WIDTH_MS[book["cadence"]]
+    while True:
+        try:
+            rec = trade_once(book, design, a.capital, ex, a.out)
+        except orders.Refused as exc:                           # a guard said no: stop, loudly
+            print(f"{feed.iso(orders._now_ms())} REFUSED: {exc}", file=sys.stderr, flush=True)
+            return 3
+        except Exception as exc:                                # a fetch or venue fault: try again at the next pass
+            print(f"{feed.iso(orders._now_ms())} step failed, {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+            rec = None
+        if rec and rec.get("events"):
+            n = len(rec["orders"])
+            print(f"{rec['utc']} {rec['mode']}: {rec['events']} paper events, {n} orders "
+                  f"({sum(o['status'] in ('filled', 'FILLED') for o in rec['orders'])} filled), {rec['residuals']} residuals", flush=True)
+        if not a.loop:
+            return 0
+        now = feed.binance_now_ms()
+        time.sleep(max(5.0, (width - now % width) / 1000.0 + 5.0))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="strategy.group_live", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -415,8 +606,22 @@ def main(argv: list[str] | None = None) -> int:
     _book_args(pn)
     pn.add_argument("--executor", choices=["dry"])
     pn.add_argument("--max-age", type=float)
+    for name, text in (("preflight", "every check a trading run makes before its first order; sends nothing"),
+                       ("trade", "trade a design: paper tick, orders to the chosen account, reconciliation"),
+                       ("design-status", "a design book's paper account")):
+        dp = sub.add_parser(name, help=text)
+        dp.add_argument("--design", default="config/design_d1.yaml")
+        dp.add_argument("--year", type=int, default=time.gmtime().tm_year)
+        dp.add_argument("--out", default=OUT)
+        if name != "design-status":
+            dp.add_argument("--capital", type=float, required=True, help="USDT the run trades with; orders are the paper positions scaled to it")
+            dp.add_argument("--executor", choices=EXECUTORS, required=True)
+        if name == "trade":
+            dp.add_argument("--loop", action="store_true")
     a = ap.parse_args(argv)
     fz = frozen()
+    if a.cmd in ("preflight", "trade", "design-status"):
+        return _design_cmd(a, fz)
     if a.cmd == "list":
         for g in fz["groups"]:
             print(f"{g['id']:24s} {g['settings']:4d} settings  {'top 25 and 50' if g['passes_top25'] else 'top 50 only'}")

@@ -144,3 +144,76 @@ def test_a_tick_with_no_new_bar_does_nothing(book, tmp_path, monkeypatch):
     n = len(calls)
     assert group_live.tick(book, "runs/groups", t + 7_200_000, counting) == [] and len(calls) == n
     assert group_live.tick(book, "runs/groups", t + DAY + 3_600_000, counting) and len(calls) > n
+
+
+# --------------------------------------------------------------------------
+# a design traded through an executor
+# --------------------------------------------------------------------------
+
+DESIGN = {"id": "t", "group": GID, "top": 2, "paper_capital_usdt": 10_000.0, "live": {"allowed": False},
+          "capital": {"limit_usdt": 10_000, "min_usdt": 2_500, "recommended_usdt": 10_000}}
+FILTERS = {s: orders.SymbolFilter(s, s[:-4], "USDT", Decimal("0.0001"), Decimal("0.0001"), Decimal("5"), Decimal("0.01")) for s in DATA}
+
+
+def market_at(i):
+    return lambda coins: (FILTERS, {s: float(DATA[s]["open"][i]) for s in coins})
+
+
+def at(i):
+    return int(DATA["AAAUSDT"]["ts_open_ms"][i]) + 3_600_000
+
+
+def test_trading_keeps_a_dry_account_on_the_paper_positions(book, tmp_path, monkeypatch):
+    monkeypatch.setattr(group_live, "repo_root", lambda: tmp_path)
+    ex = group_live.make_executor("dry", book, DESIGN, 5_000.0, "runs/groups")
+    traded = 0
+    for i in range(300, 360):
+        rec = group_live.trade_once(book, DESIGN, 5_000.0, ex, "runs/groups", at(i), fetch, market_at(i))
+        traded += len(rec["orders"])
+        assert not rec.get("differences")
+        state = json.loads((tmp_path / "runs/groups/test-book/live/state.json").read_text(encoding="utf-8"))
+        want = group_live.targets(book, state, 5_000.0, market_at(i)(book["coins"])[1])
+        for s, t in want.items():                                      # half the paper book: within a lot step and the fee
+            assert float(ex.balances().get(s[:-4], 0)) == pytest.approx(t.quantity, rel=3e-3, abs=2e-3)
+    assert traded > 10
+    assert group_live.trade_once(book, DESIGN, 5_000.0, ex, "runs/groups", at(359) + 60_000, fetch, market_at(359)) == {"events": 0, "orders": []}
+    (tmp_path / "runs/groups/test-book/live" / orders.KILL_NAME).write_text("stop", encoding="utf-8")
+    rec = group_live.trade_once(book, DESIGN, 5_000.0, ex, "runs/groups", at(360), fetch, market_at(360))
+    assert rec["mode"] == "kill" and all(o["side"] == "SELL" for o in rec["orders"])
+    assert all(float(ex.balances().get(s[:-4], 0)) < 0.001 for s in book["coins"])
+
+
+def test_trading_stops_when_the_account_and_the_journal_disagree(book, tmp_path, monkeypatch):
+    monkeypatch.setattr(group_live, "repo_root", lambda: tmp_path)
+    ex = group_live.make_executor("dry", book, DESIGN, 5_000.0, "runs/groups")
+    for i in range(300, 305):
+        group_live.trade_once(book, DESIGN, 5_000.0, ex, "runs/groups", at(i), fetch, market_at(i))
+    held = next(s for s in book["coins"] if ex.balances().get(s[:-4], 0) > 0)
+    ex._balances[held[:-4]] += Decimal("5")                             # a coin appears that no order bought
+    with pytest.raises(orders.Refused, match="disagree"):
+        group_live.trade_once(book, DESIGN, 5_000.0, ex, "runs/groups", at(305), fetch, market_at(305))
+
+
+def test_preflight_names_every_failure(book, tmp_path, monkeypatch):
+    monkeypatch.setattr(group_live, "repo_root", lambda: tmp_path)
+    prices = market_at(300)(book["coins"])[1]
+    now = at(300)
+
+    def verdicts(capital, ex, venue_ms=now):
+        return {n: v for n, v, _ in group_live.preflight(book, DESIGN, capital, "dry", ex, FILTERS, prices, now, venue_ms, "runs/groups")}
+
+    ok = verdicts(10_000.0, group_live.make_executor("dry", book, DESIGN, 10_000.0, "runs/groups"))
+    assert "FAIL" not in ok.values() and ok["coin list"] == "WARN"                # the book's list is 2021, the clock 2020
+    v = verdicts(20_000.0, group_live.make_executor("dry", book, DESIGN, 20_000.0, "runs/groups"))
+    assert v["capital limit"] == "FAIL"
+    v = verdicts(1_000.0, group_live.make_executor("dry", book, DESIGN, 1_000.0, "runs/groups"))
+    assert v["capital minimum"] == "FAIL"
+    v = verdicts(5_000.0, group_live.make_executor("dry", book, DESIGN, 5_000.0, "runs/groups"))
+    assert v["capital size"] == "WARN" and v["cash"] == "PASS"
+    v = verdicts(10_000.0, orders.Refused("no keys"))
+    assert v["executor"] == "FAIL"
+    ex = group_live.make_executor("dry", book, DESIGN, 10_000.0, "runs/groups")
+    ex._balances["AAA"] = Decimal("3")
+    assert verdicts(10_000.0, ex)["reconcile"] == "FAIL"
+    with pytest.raises(orders.Refused, match="allow"):
+        group_live.make_executor("live", book, DESIGN, 10_000.0, "runs/groups")
