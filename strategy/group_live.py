@@ -162,6 +162,11 @@ def _cut_last(bars: feed.Bars, t: int, keep: int) -> feed.Bars:
     return feed.cut(bars, max(0, t + 1 - keep), t + 1)
 
 
+def due(saved: dict, width: int, now: int) -> bool:
+    """Is there anything to do: a bar closed since the last tick on a coin still trading, or a coin to stop?"""
+    return any(alive and t is not None and now >= t + width for alive, t in zip(saved["pf"]["alive"], saved["last_ts"]))
+
+
 def tick(book: dict, out: str = OUT, now_ms: int | None = None, fetch=feed.binance) -> list[dict]:
     """Take in every bar closed since the last tick, as ``groups.walk`` would; returns the events."""
     d = live_dir(book, out)
@@ -174,6 +179,8 @@ def tick(book: dict, out: str = OUT, now_ms: int | None = None, fetch=feed.binan
     cad, width, keep = book["cadence"], feed.WIDTH_MS[book["cadence"]], groups.history_bars(book["cadence"])
     mem, coins, n = book["members"], book["coins"], len(book["coins"])
     events: list[dict] = []
+    if saved is not None and not due(saved, width, now):
+        return events
 
     last_ts = saved["last_ts"] if saved else [None] * n
     series = {}

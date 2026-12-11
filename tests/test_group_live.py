@@ -129,3 +129,18 @@ def test_plan_moves_a_dry_account_to_the_paper_positions(book, tmp_path, monkeyp
         group_live.plan(book, state, 10_000.0, acct, filters, prices, now + 3 * DAY, guards, journal, 0.001)
     with pytest.raises(orders.Refused, match="over the book's limit"):
         group_live.plan(book, state, 20_000.0, acct, filters, prices, now, guards, journal, 0.001)
+
+
+def test_a_tick_with_no_new_bar_does_nothing(book, tmp_path, monkeypatch):
+    monkeypatch.setattr(group_live, "repo_root", lambda: tmp_path)
+    calls = []
+
+    def counting(*a):
+        calls.append(a)
+        return fetch(*a)
+
+    t = int(DATA["AAAUSDT"]["ts_open_ms"][300])
+    group_live.tick(book, "runs/groups", t + 3_600_000, counting)
+    n = len(calls)
+    assert group_live.tick(book, "runs/groups", t + 7_200_000, counting) == [] and len(calls) == n
+    assert group_live.tick(book, "runs/groups", t + DAY + 3_600_000, counting) and len(calls) > n
