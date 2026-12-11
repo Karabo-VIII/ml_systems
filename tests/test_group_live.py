@@ -204,6 +204,18 @@ def test_preflight_names_every_failure(book, tmp_path, monkeypatch):
 
     ok = verdicts(10_000.0, group_live.make_executor("dry", book, DESIGN, 10_000.0, "runs/groups"))
     assert "FAIL" not in ok.values() and ok["coin list"] == "WARN"                # the book's list is 2021, the clock 2020
+    rows = {n: (v, t) for n, v, t in group_live.preflight(book, DESIGN, 10_000.0, "dry", group_live.make_executor(
+        "dry", book, DESIGN, 10_000.0, "runs/groups"), FILTERS, prices, now, now - 6_000, "runs/groups")}
+    assert rows["kill switch"][0] == "PASS" and rows["kill switch"][1].startswith("off")   # a PASS says why it passed
+    assert rows["capital size"] == ("PASS", "at or above the recommended 10,000")
+    assert rows["clock"][0] == "WARN" and "6000 ms ahead" in rows["clock"][1]
+    live_like = {n: v for n, v, _ in group_live.preflight(book, DESIGN, 10_000.0, "testnet", group_live.make_executor(
+        "dry", book, DESIGN, 10_000.0, "runs/groups"), FILTERS, prices, now, now - 6_000, "runs/groups")}
+    assert live_like["clock"] == "FAIL"                                         # signed requests need the clock in step
+    (tmp_path / "runs/groups/test-book/live").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "runs/groups/test-book/live" / orders.KILL_NAME).write_text("stop", encoding="utf-8")
+    assert verdicts(10_000.0, group_live.make_executor("dry", book, DESIGN, 10_000.0, "runs/groups"))["kill switch"] == "WARN"
+    (tmp_path / "runs/groups/test-book/live" / orders.KILL_NAME).unlink()
     v = verdicts(20_000.0, group_live.make_executor("dry", book, DESIGN, 20_000.0, "runs/groups"))
     assert v["capital limit"] == "FAIL"
     v = verdicts(1_000.0, group_live.make_executor("dry", book, DESIGN, 1_000.0, "runs/groups"))

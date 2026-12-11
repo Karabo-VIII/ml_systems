@@ -444,8 +444,9 @@ def preflight(book: dict, design: dict, capital: float, executor: str, ex, filte
     add("capital minimum", capital >= float(cap["min_usdt"]), f"{capital:,.0f}, minimum {float(cap['min_usdt']):,.0f} "
         f"({capital / book['top']:,.0f} a coin)")
     if capital >= float(cap["min_usdt"]):
-        add("capital size", capital >= float(cap["recommended_usdt"]), f"under {float(cap['recommended_usdt']):,.0f} small "
-            "orders wait for the minimum and the book lags its backtest", "WARN")
+        rec = float(cap["recommended_usdt"])
+        add("capital size", capital >= rec, f"at or above the recommended {rec:,.0f}" if capital >= rec else
+            f"under {rec:,.0f} small orders wait for the minimum and the book lags its backtest", "WARN")
     missing = [s for s in book["coins"] if s not in filters]
     halted = [s for s in book["coins"] if s in filters and filters[s].status != "TRADING"]
     other = [s for s in book["coins"] if s in filters and filters[s].quote != "USDT"]
@@ -455,8 +456,10 @@ def preflight(book: dict, design: dict, capital: float, executor: str, ex, filte
     add("prices", not noprice, "a price for every coin" if not noprice else f"no price for {noprice}")
     mins = [float(f.min_notional) for f in filters.values()] or [0.0]
     add("order minimum", max(mins) <= 10.0, f"largest venue minimum {max(mins):g} USDT; the books hold back orders under 10", "WARN")
-    drift = abs(int(venue_ms) - int(local_ms))
-    add("clock", drift <= CLOCK_LIMIT_MS, f"local clock {drift} ms from the venue's", "FAIL" if executor != "dry" else "WARN")
+    lead = int(local_ms) - int(venue_ms)
+    add("clock", abs(lead) <= CLOCK_LIMIT_MS, f"local clock {abs(lead)} ms {'ahead of' if lead > 0 else 'behind'} the venue's"
+        + ("" if abs(lead) <= CLOCK_LIMIT_MS else " (signed requests are refused; sync the system clock)"),
+        "FAIL" if executor != "dry" else "WARN")
     d = live_dir(book, out)
     width = feed.WIDTH_MS[book["cadence"]]
     if (d / "state.json").is_file():
@@ -465,7 +468,9 @@ def preflight(book: dict, design: dict, capital: float, executor: str, ex, filte
         add("paper state", age <= width / 1000.0 + 120, f"last tick {age:,.0f}s ago (a tick takes in missed bars before any order)", "WARN")
     else:
         add("paper state", True, "none yet: the first tick decides at the last close and fills at the forming open")
-    add("kill switch", not orders.kill_switch_on(d / orders.KILL_NAME), f"{d / orders.KILL_NAME} is present: the plan sells everything", "WARN")
+    killed = orders.kill_switch_on(d / orders.KILL_NAME)
+    add("kill switch", not killed, f"{orders.KILL_NAME} is present: the plan sells everything" if killed else
+        f"off (write {orders.KILL_NAME} in the book's live folder to sell everything)", "WARN")
     if isinstance(ex, Exception):
         add("executor", False, f"{executor}: {ex}")
         return out_
