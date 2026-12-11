@@ -284,6 +284,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `strategy/engine.py` | Backtest engine |
 | `strategy/explore.py` | Second-pass analysis: the freeze for the sealed year, the frozen book, and the generated results document `docs/STRATEGY_STATIC_V2.md` |
 | `strategy/feed.py` | Bars for the paper engine: pipeline gold (15m as the exact aggregate of 5m) and Binance public klines, with a bar-for-bar comparison of the two |
+| `strategy/group_live.py` | Live paper trading of the frozen trend groups: a book is one group on a year's top 25 or 50 with a paper capital; each tick takes in the bars closed since the last one exactly as `strategy.groups.walk` does (month-start rebalance, decision at the close, fill at the next open), replays missed ticks, refuses settings that differ from the frozen fingerprint; `rank` builds a year's coin list by the frozen rule; `plan` turns the paper positions into the orders a real account would need through `strategy.orders` (dry run only); sends no order |
 | `strategy/groups.py` | Rule groups (a family at a clock lookback group) as one netted position per coin, and a bar-by-bar shared-account portfolio over many coins with charged rebalancing and a minimum order size; the live decision reads only the last 256 days of closed bars; sends no order |
 | `strategy/indicators.py` | Indicator building blocks, each computed from past bars only |
 | `strategy/ledger.py` | Expectancy ledger: round trips of any list of specs, tagged with the market state as of the decision bar (own trend, BTC trend, breadth, volatility tercile on the previous year's breakpoints) |
@@ -317,6 +318,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `tests/test_explore.py` | Second-pass analysis: the combined p-value, scaled settings, and the layer index against the specs the runner evaluates |
 | `tests/test_fx.py` | Offline FX pipeline tests |
 | `tests/test_groups.py` | Rule groups: settings follow the clock lookback, a live decision equals one pass and reads no later bar, the stepped account equals the book's netted account, a free rebalance is the average of the coins, a charged one pays its turnover, an order under the minimum waits, a stopped coin is sold |
+| `tests/test_group_live.py` | Live group books: ticked bar by bar, with missed ticks replayed, they give the month returns of `groups.walk` on the same live-style decisions; settings must match the frozen fingerprint; another book's state is refused; the plan moves a dry account to the paper positions and refuses stale bars and capital over the limit |
 | `tests/test_import_fx.py` | `mlsys import-fx`: an imported hour equals the decoder's output for the same ticks, the day-file and weekend rules, kept hours, rejected day files (HistData lineage included), and the command |
 | `tests/test_inspect.py` | Inspect summaries and scoped independent validation |
 | `tests/test_fx_smoke.py` | Optional live Dukascopy smoke |
