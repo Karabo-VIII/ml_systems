@@ -233,6 +233,7 @@ The second table lists on-disk data families. Those paths are created at runtime
 | `config/static_2020_v1_crypto_freeze.yaml` | The crypto ranking frozen on the discovery months of the 2020 static census, committed before the sealed months were read |
 | `config/strategy_static_2020_neighbours.yaml` | Robustness description written after the crypto verdict: each validated rule with its lengths 25% shorter and longer; selects nothing |
 | `config/strategy_static_2020_fx.yaml` | Declaration of the 2020 static-rule census for FX: same rules and pass marks, with the weekend-bar rule, carry accrual, and tick-count volume |
+| `config/strategy_groups_frozen.yaml` | The 68 trend rule groups that passed on the 2020-2022 top 50, each with a fingerprint of its settings, the 2020-2023 coin lists, the account, and the readouts of the one 2023 read, committed before 2023 is read |
 | `config/strategy_static_2020.yaml` | Declaration of the 2020 static-rule census: rules, settings, windows, and pass marks, committed before any result |
 | `config/universe_pit.yaml` | Point-in-time coin lists for selection studies: the top 40 USDT pairs by the quarter's volume before 2020-01-01 and 2022-01-01, delisted pairs included, in rank order; u10 as the secondary row |
 | `docs/DATA_CONTRACT.md` | This contract, including the artifact registry |
