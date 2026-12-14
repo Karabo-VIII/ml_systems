@@ -229,3 +229,35 @@ def test_preflight_names_every_failure(book, tmp_path, monkeypatch):
     assert verdicts(10_000.0, ex)["reconcile"] == "FAIL"
     with pytest.raises(orders.Refused, match="allow"):
         group_live.make_executor("live", book, DESIGN, 10_000.0, "runs/groups")
+
+
+def test_the_loop_wakes_on_time_after_the_machine_sleeps():
+    """A sleep of the machine moves the wall clock without the process seeing it pass; the wait must notice at once."""
+    clock = {"t": 0}
+    naps, asks = [], []
+
+    def nap(s):
+        naps.append(s)
+        clock["t"] += int(s * 1000)
+        if len(naps) == 2:
+            clock["t"] += 5 * 3_600_000                     # the laptop slept five hours during this step
+
+    target = 5 * 3_600_000 + 90_000                          # due 30 s after the machine wakes
+    group_live.wait_until(target, now=lambda: clock["t"], nap=nap, awake=lambda: asks.append(1))
+    assert naps == [30.0, 30.0, 30.0] and len(asks) == 3      # one long sleep would have run 5 h past the target
+    assert clock["t"] == target
+    clock["t"] = 10**9
+    group_live.wait_until(10**9 - 1, now=lambda: clock["t"], nap=nap, awake=None)   # already past: no wait
+    assert len(naps) == 3
+
+
+def test_the_next_pass_follows_the_venue_clock_or_the_local_one(monkeypatch):
+    w = 8 * 3_600_000
+    monkeypatch.setattr(group_live.feed, "binance_now_ms", lambda: 3 * w + 1_000)    # venue 1 s past a boundary
+    assert group_live.next_pass_ms(w, now=lambda: 3 * w - 5_000) == 3 * w - 5_000 + (w - 1_000) + 5_000
+
+    def down():
+        raise OSError("no network")
+
+    monkeypatch.setattr(group_live.feed, "binance_now_ms", down)
+    assert group_live.next_pass_ms(w, now=lambda: 3 * w + 2_000) == 4 * w + 5_000

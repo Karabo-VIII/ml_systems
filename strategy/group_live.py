@@ -538,6 +538,31 @@ def keep_awake() -> bool:
     return bool(ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED))
 
 
+WAIT_STEP_S = 30.0
+
+
+def next_pass_ms(width: int, now=None) -> int:
+    """Local time of the next pass: 5 s after the next bar boundary on the venue's clock. If the venue clock cannot be
+    read, the local clock is used (a pass that comes early finds no new bar and does nothing)."""
+    local = orders._now_ms() if now is None else int(now())
+    try:
+        venue = feed.binance_now_ms()
+    except Exception:
+        venue = local
+    return local + (width - venue % width) + 5_000
+
+
+def wait_until(target_ms: int, now=None, nap=time.sleep, step_s: float = WAIT_STEP_S, awake=keep_awake) -> None:
+    """Wait for a wall-clock time in short steps. One long sleep on Windows does not count time the machine spends
+    asleep, so after a sleep the loop would wake hours late; short steps read the wall clock again after a wake.
+    Each step asks again that the machine stay awake."""
+    now = now or orders._now_ms
+    while (left := target_ms - int(now())) > 0:
+        if awake:
+            awake()
+        nap(min(step_s, left / 1000.0))
+
+
 def _book_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--group", required=True, nargs="+")
     p.add_argument("--top", type=int, default=25, choices=[25, 50])
@@ -591,8 +616,7 @@ def _design_cmd(a, fz: dict) -> int:
                   f"({sum(o['status'] in ('filled', 'FILLED') for o in rec['orders'])} filled), {rec['residuals']} residuals", flush=True)
         if not a.loop:
             return 0
-        now = feed.binance_now_ms()
-        time.sleep(max(5.0, (width - now % width) / 1000.0 + 5.0))
+        wait_until(next_pass_ms(width))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -683,9 +707,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{b['id']}: tick failed, {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
         if not a.loop:
             return 0
-        width = min(feed.WIDTH_MS[b["cadence"]] for b in books)
-        now = feed.binance_now_ms()
-        time.sleep(max(5.0, (width - now % width) / 1000.0 + 5.0))
+        wait_until(next_pass_ms(min(feed.WIDTH_MS[b["cadence"]] for b in books)))
 
 
 if __name__ == "__main__":
