@@ -440,9 +440,19 @@ def build_plan(book_id: str, targets: dict[str, Target], account: Account, filte
 # the journal
 # --------------------------------------------------------------------------
 
+RETRYABLE = ("rejected", "not_found")      # the venue did not execute it: the same order may be planned again
+OPEN_ENDED = ("sent", "unknown")           # handed to the venue with no readable answer: look it up before planning
+
+
 class Journal:
     """Every order handed to an executor, one JSON object per line, append
-    only. A client order id found here is never planned or sent again."""
+    only. A client order id found here is never planned or sent again, unless
+    its last row says the venue did not execute it (rejected, or not found
+    when looked up).
+
+    A row is fsynced before the order it records is sent, so a last line cut
+    short by a crash belongs to an order that never left: it is ignored, and
+    the next row starts on a line of its own."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
@@ -450,17 +460,123 @@ class Journal:
     def rows(self) -> list[dict]:
         if not self.path.is_file():
             return []
-        return [json.loads(ln) for ln in self.path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        text = self.path.read_text(encoding="utf-8")
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        out = []
+        for i, ln in enumerate(lines):
+            try:
+                out.append(json.loads(ln))
+            except json.JSONDecodeError:
+                if i == len(lines) - 1 and not text.endswith("\n"):   # torn by a crash mid-write
+                    break
+                raise
+        return out
+
+    def last_rows(self) -> dict[str, dict]:
+        """The latest row of each client order id."""
+        out: dict[str, dict] = {}
+        for r in self.rows():
+            out[r["client_order_id"]] = r
+        return out
 
     def ids(self) -> set[str]:
-        return {r["client_order_id"] for r in self.rows()}
+        """The client order ids that may not be planned again."""
+        return {cid for cid, r in self.last_rows().items() if not (r.get("status") in RETRYABLE and "executed_qty" not in r)}
 
     def append(self, row: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.path.is_file() and self.path.stat().st_size:
+            with open(self.path, "r+b") as f:                  # a torn last line: cut it off before writing after it
+                data = f.read()
+                if not data.endswith(b"\n"):
+                    f.truncate(data.rfind(b"\n") + 1)
+                    f.flush()
+                    os.fsync(f.fileno())
         with open(self.path, "a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(row) + "\n")
             f.flush()
             os.fsync(f.fileno())
+
+
+def unresolved(journal: Journal, book_id: str | None = None) -> list[dict]:
+    """Orders handed to the venue whose outcome is not known: sent, then no answer, an unreadable one, or a 5xx."""
+    return [r for r in journal.last_rows().values()
+            if r.get("status") in OPEN_ENDED and "executed_qty" not in r and (book_id is None or r.get("book") == book_id)]
+
+
+def lookup_order(signed: Callable, row: dict) -> dict:
+    """What the venue did with an order of ours, asked by its client order id: the journal row to append.
+    An order the venue has no record of is ``not_found`` (executed 0); any other failure to ask raises."""
+    status, body = signed("GET", "/api/v3/order", {"symbol": row["symbol"], "origClientOrderId": row["client_order_id"]})
+    out = {k: row[k] for k in ("client_order_id", "book", "decision_ts", "symbol", "side", "quantity", "base", "quote",
+                               "est_price", "est_notional", "executor") if k in row}
+    if status == 400:
+        try:
+            code = json.loads(body).get("code")
+        except ValueError:
+            code = None
+        if code == -2013:                                   # "Order does not exist."
+            return out | {"status": "not_found", "resolved": "lookup"}
+    if status != 200:
+        raise RuntimeError(f"order lookup {row['client_order_id']} -> HTTP {status}: {body[:200].decode('utf-8', 'replace')}")
+    ans = json.loads(body)
+    fees: dict[str, Decimal] = {}
+    if Decimal(ans.get("executedQty", "0")) > 0:
+        st, tb = signed("GET", "/api/v3/myTrades", {"symbol": row["symbol"], "orderId": ans["orderId"]})
+        if st != 200:
+            raise RuntimeError(f"trades of order {ans['orderId']} -> HTTP {st}: {tb[:200].decode('utf-8', 'replace')}")
+        for t in json.loads(tb):
+            fees[t["commissionAsset"]] = fees.get(t["commissionAsset"], _ZERO) + Decimal(t["commission"])
+    st = str(ans.get("status", "unknown")).lower()
+    if st in ("new", "partially_filled", "pending_new"):   # a market order still working: not settled yet
+        raise RuntimeError(f"order {row['client_order_id']} is still {st} at the venue")
+    return out | {"status": st, "order_id": ans.get("orderId"), "executed_qty": _plain(Decimal(ans.get("executedQty", "0"))),
+                  "quote_qty": _plain(Decimal(ans.get("cummulativeQuoteQty", "0"))), "fees": {a: _plain(q) for a, q in fees.items()},
+                  "resolved": "lookup"}
+
+
+def resolve_unknown(ex, book_id: str | None = None) -> list[dict]:
+    """Ask the venue about every order of the book whose outcome the journal does not know, and journal the answer.
+    Raises if one cannot be settled: no plan is made while the holdings are not known."""
+    done = []
+    for r in unresolved(ex.journal, book_id):
+        if not hasattr(ex, "lookup"):
+            raise Refused(f"order {r['client_order_id']} has no known outcome and {ex.name} cannot look it up")
+        row = ex.lookup(r) | {"journaled_ms": int(_now_ms())}
+        ex.journal.append(row)
+        done.append(row)
+    return done
+
+
+class VenueClock:
+    """The venue's time for signing: the local clock plus the offset measured against the venue, so a machine clock
+    a few seconds off does not get signed requests refused. ``sync`` measures again; ``__call__`` gives the time."""
+
+    def __init__(self, venue_now: Callable[[], int] | None = None, local: Callable[[], int] | None = None,
+                 max_age_s: float = 600.0):
+        self._venue = venue_now or feed.binance_now_ms
+        self._local = local or (lambda: int(time.time() * 1000))
+        self.max_age_s = float(max_age_s)
+        self.offset_ms = 0
+        self.synced_ms: int | None = None
+
+    def sync(self) -> int:
+        before = self._local()
+        venue = int(self._venue())
+        after = self._local()
+        self.offset_ms = venue - (before + after) // 2
+        self.synced_ms = after
+        return self.offset_ms
+
+    def __call__(self) -> int:
+        now = self._local()
+        if self.synced_ms is None or now - self.synced_ms > self.max_age_s * 1000:
+            try:
+                self.sync()
+                now = self._local()
+            except Exception:                                # the venue's time cannot be read: keep the last offset
+                pass
+        return now + self.offset_ms
 
 
 def _order_row(o: Order, executor: str, now_ms: int, status: str) -> dict:
@@ -624,20 +740,40 @@ class DryRun:
         if not (0 <= self.fee_rate < 1):
             raise ValueError("fee_rate must be in [0, 1)")
         self._clock = clock
+        filled = [r for r in self.journal.rows() if r.get("status") == "filled" and "executed_qty" in r]
         if self.path.is_file():
             doc = json.loads(self.path.read_text(encoding="utf-8"))
             self.funded = dict(doc["funded"])
             self._balances = {a: Decimal(q) for a, q in doc["balances"].items()}
+            # the fills already in the balances; an account written before this was recorded holds all of its journal's
+            self.applied = set(doc["applied"]) if "applied" in doc else {r["client_order_id"] for r in filled}
         else:                                    # a new account; the file is written at the first fill
             self.funded = {a: _plain(_dec(q)) for a, q in (funding or {}).items()}
             self._balances = {a: _dec(q) for a, q in (funding or {}).items()}
+            self.applied = set()
+        late = [r for r in filled if r["client_order_id"] not in self.applied]
+        for r in late:                           # journaled, then the process stopped before the account was written
+            self._apply(r)
+        if late:
+            self.save()
+
+    def _apply(self, r: dict) -> None:
+        q, n = Decimal(r["executed_qty"]), Decimal(r["quote_qty"])
+        fees = {a: Decimal(x) for a, x in (r.get("fees") or {}).items()}
+        sign = 1 if r["side"] == "BUY" else -1
+        self._balances[r["base"]] = self._balances.get(r["base"], _ZERO) + sign * q
+        self._balances[r["quote"]] = self._balances.get(r["quote"], _ZERO) - sign * n
+        for a, x in fees.items():
+            self._balances[a] = self._balances.get(a, _ZERO) - x
+        self.applied.add(r["client_order_id"])
 
     def balances(self) -> dict[str, Decimal]:
         return dict(self._balances)
 
     def save(self) -> None:
         _atomic_json(self.path, {"funded": self.funded, "updated_ms": int(self._clock()),
-                                 "balances": {a: _plain(q) for a, q in sorted(self._balances.items())}})
+                                 "balances": {a: _plain(q) for a, q in sorted(self._balances.items())},
+                                 "applied": sorted(self.applied)})
 
     def execute(self, orders: list[Order]) -> list[dict]:
         seen = self.journal.ids()
@@ -665,9 +801,62 @@ class DryRun:
             seen.add(o.client_order_id)
             if row["status"] == "filled":
                 self._balances[o.base], self._balances[o.quote] = base, quote
+                self.applied.add(o.client_order_id)
                 self.save()
             out.append(row)
         return out
+
+
+def answer_row(row: dict, status: int, body: bytes) -> dict:
+    """The journal row of an order once the venue has answered. A 4xx is a rejection (not executed); a 5xx leaves the
+    outcome unknown (Binance: the order may have executed), and so does a 200 that cannot be read."""
+    if status == 200:
+        try:
+            ans = json.loads(body)
+            fees: dict[str, Decimal] = {}
+            for fill in ans.get("fills") or []:
+                fees[fill["commissionAsset"]] = fees.get(fill["commissionAsset"], _ZERO) + Decimal(fill["commission"])
+            row.update(status=str(ans.get("status", "unknown")).lower(), order_id=ans.get("orderId"),
+                       executed_qty=_plain(Decimal(ans.get("executedQty", "0"))),
+                       quote_qty=_plain(Decimal(ans.get("cummulativeQuoteQty", "0"))),
+                       fees={a: _plain(q) for a, q in fees.items()})
+        except (ValueError, KeyError, AttributeError, ArithmeticError) as exc:   # accepted, answer unreadable
+            row.update(error=f"unreadable answer, {type(exc).__name__}: {body[:300].decode('utf-8', 'replace')}")
+    elif 400 <= status < 500:
+        row.update(status="rejected", http_status=status, error=body[:300].decode("utf-8", "replace"))
+    else:
+        row.update(status="unknown", http_status=status, error=body[:300].decode("utf-8", "replace"))
+    return row
+
+
+class OutcomeUnknown(RuntimeError):
+    """An order went to the venue and its outcome is not known; the pass stops and the next one looks it up."""
+
+
+def send_orders(ex, orders: list[Order], post: Callable[[Order], tuple[int, bytes]]) -> list[dict]:
+    """The send loop of a venue executor: each order journaled before it is sent and again with the answer; an order
+    already journaled is not sent; after an order with no known outcome nothing more is sent this pass."""
+    seen = ex.journal.ids()
+    out: list[dict] = []
+    for o in orders:
+        if o.client_order_id in seen:
+            out.append({"client_order_id": o.client_order_id, "symbol": o.symbol, "side": o.side, "status": "duplicate"})
+            continue
+        ex.journal.append(_order_row(o, ex.name, ex._clock(), "sent"))
+        seen.add(o.client_order_id)
+        row = _order_row(o, ex.name, ex._clock(), "unknown")
+        try:
+            status, body = post(o)
+        except Exception as exc:             # sent, no answer: the journal says so and the pass stops
+            row.update(error=f"{type(exc).__name__}: {exc}")
+            ex.journal.append(row)
+            raise OutcomeUnknown(f"{o.client_order_id} ({o.side} {o.symbol}): {type(exc).__name__}: {exc}") from exc
+        answer_row(row, status, body)
+        ex.journal.append(row)
+        out.append(row)
+        if row["status"] == "unknown" and "executed_qty" not in row:
+            raise OutcomeUnknown(f"{o.client_order_id} ({o.side} {o.symbol}): {row.get('error', '')[:120]}")
+    return out
 
 
 def sign(query: str, secret: str) -> str:
@@ -695,8 +884,8 @@ class SpotTestnet:
     (``BINANCE_TESTNET_KEY``, ``BINANCE_TESTNET_SECRET``) and nowhere else, and
     without them the class does not construct. An order is journaled before it
     is sent and again when the venue has answered, so an order that was sent
-    is never sent a second time, whatever became of it. No command line
-    reaches this class.
+    is never sent a second time, whatever became of it; an order with no known
+    outcome is looked up by its client order id before the next plan.
     """
 
     name = "spot_testnet"
@@ -726,40 +915,12 @@ class SpotTestnet:
         return {b["asset"]: Decimal(b["free"]) for b in json.loads(body)["balances"] if Decimal(b["free"]) != 0}
 
     def execute(self, orders: list[Order]) -> list[dict]:
-        seen = self.journal.ids()
-        out: list[dict] = []
-        for o in orders:
-            if o.client_order_id in seen:
-                out.append({"client_order_id": o.client_order_id, "symbol": o.symbol, "side": o.side, "status": "duplicate"})
-                continue
-            self.journal.append(_order_row(o, self.name, self._clock(), "sent"))
-            seen.add(o.client_order_id)
-            row = _order_row(o, self.name, self._clock(), "unknown")
-            try:
-                status, body = self._signed("POST", "/api/v3/order", {
-                    "symbol": o.symbol, "side": o.side, "type": "MARKET", "quantity": _plain(o.quantity),
-                    "newClientOrderId": o.client_order_id, "newOrderRespType": "FULL"})
-            except Exception as exc:             # sent, no answer: the journal says so and the run stops
-                row.update(error=f"{type(exc).__name__}: {exc}")
-                self.journal.append(row)
-                raise
-            if status == 200:
-                try:
-                    ans = json.loads(body)
-                    fees: dict[str, Decimal] = {}
-                    for fill in ans.get("fills") or []:
-                        fees[fill["commissionAsset"]] = fees.get(fill["commissionAsset"], _ZERO) + Decimal(fill["commission"])
-                    row.update(status=str(ans.get("status", "unknown")).lower(), order_id=ans.get("orderId"),
-                               executed_qty=_plain(Decimal(ans.get("executedQty", "0"))),
-                               quote_qty=_plain(Decimal(ans.get("cummulativeQuoteQty", "0"))),
-                               fees={a: _plain(q) for a, q in fees.items()})
-                except (ValueError, KeyError, AttributeError, ArithmeticError) as exc:   # accepted, answer unreadable
-                    row.update(error=f"unreadable answer, {type(exc).__name__}: {body[:300].decode('utf-8', 'replace')}")
-            else:
-                row.update(status="rejected", http_status=status, error=body[:300].decode("utf-8", "replace"))
-            self.journal.append(row)
-            out.append(row)
-        return out
+        return send_orders(self, orders, lambda o: self._signed("POST", "/api/v3/order", {
+            "symbol": o.symbol, "side": o.side, "type": "MARKET", "quantity": _plain(o.quantity),
+            "newClientOrderId": o.client_order_id, "newOrderRespType": "FULL"}))
+
+    def lookup(self, row: dict) -> dict:
+        return lookup_order(self._signed, row)
 
 
 # --------------------------------------------------------------------------

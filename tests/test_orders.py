@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 import pytest
@@ -421,7 +422,7 @@ def test_journal_stops_a_resend_across_a_restart(tmp_path, monkeypatch):
         raise ConnectionError("the line dropped after the request left")
 
     plan = orders.plan_book("bk", state, 1000.0, acct, FILTERS, PRICES, NOW, guards(), orders.Journal(path))
-    with pytest.raises(ConnectionError):
+    with pytest.raises(orders.OutcomeUnknown, match="line dropped"):
         orders.SpotTestnet(path, transport=dying_transport).execute(plan.orders)
     assert len(sent) == 1 and [r["status"] for r in orders.Journal(path).rows()] == ["sent", "unknown"]
 
@@ -636,9 +637,14 @@ def test_spot_testnet_journals_a_rejection(tmp_path, monkeypatch):
     assert [r["status"] for r in ex.journal.rows()] == ["sent", "rejected"]
     assert orders.expected_holdings(ex.journal.rows(), "bk") == {}
     ex = orders.SpotTestnet(tmp_path / "j2.jsonl", transport=lambda m, u, h: (200, b"<html>not json</html>"))
-    (row,) = ex.execute([an_order("BUY")])                             # taken by the venue, answer unreadable
-    assert row["status"] == "unknown" and "unreadable answer" in row["error"]
-    assert [r["status"] for r in ex.journal.rows()] == ["sent", "unknown"]
+    with pytest.raises(orders.OutcomeUnknown, match="unreadable answer"):   # taken by the venue, answer unreadable: the pass stops
+        ex.execute([an_order("BUY"), an_order("SELL")])
+    assert [r["status"] for r in ex.journal.rows()] == ["sent", "unknown"]   # and nothing after it was sent
+    ex = orders.SpotTestnet(tmp_path / "j3.jsonl", transport=lambda m, u, h: (503, b'{"code":-1007,"msg":"Timeout waiting for response."}'))
+    with pytest.raises(orders.OutcomeUnknown, match="-1007"):              # Binance: a 5xx may have executed; never call it rejected
+        ex.execute([an_order("BUY")])
+    last = ex.journal.rows()[-1]
+    assert last["status"] == "unknown" and last["http_status"] == 503 and orders.unresolved(ex.journal) == [last]
 
 
 # --------------------------------------------------------------------------
@@ -651,7 +657,7 @@ def test_the_module_names_no_production_trading_host():
     assert hosts == {"data-api.binance.vision", "testnet.binance.vision"}
     assert "api.binance.com" not in text
     assert orders.TESTNET_URL == "https://testnet.binance.vision"
-    assert sorted(set(re.findall(r'"(/api/v3/[a-z]+)"', text))) == ["/api/v3/account", "/api/v3/order"]   # both go through SpotTestnet._signed
+    assert sorted(set(re.findall(r'"(/api/v3/[A-Za-z]+)"', text))) == ["/api/v3/account", "/api/v3/myTrades", "/api/v3/order"]   # all through _signed
 
 
 BOOK_YAML = """id: orders_cli_test
@@ -750,3 +756,148 @@ def test_read_state_waits_for_the_writer(tmp_path):
     (tmp_path / "state.json.tmp").write_text("half", encoding="utf-8")   # a writer that never finishes
     t = time.time()
     assert orders.read_state(path, wait_s=0.2)["updated_ms"] == 5 and time.time() - t >= 0.2
+
+
+# --------------------------------------------------------------------------
+# recovery: torn journal lines, retries, lookups, the venue clock, a dry account after a crash
+# --------------------------------------------------------------------------
+
+def test_a_torn_last_journal_line_is_dropped_and_the_next_row_starts_clean(tmp_path):
+    j = orders.Journal(tmp_path / "j.jsonl")
+    j.append({"client_order_id": "a", "status": "sent"})
+    with open(j.path, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write('{"client_order_id": "b", "sta')                      # the power went mid-write: b was never sent
+    assert [r["client_order_id"] for r in j.rows()] == ["a"]
+    j.append({"client_order_id": "c", "status": "sent"})
+    assert [r["client_order_id"] for r in j.rows()] == ["a", "c"]
+    assert j.path.read_text(encoding="utf-8").endswith('"sent"}\n') and '"b"' not in j.path.read_text(encoding="utf-8")
+    with open(j.path, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write("not json\n")                                          # a whole bad line is not a crash: it is refused
+    with pytest.raises(json.JSONDecodeError):
+        j.rows()
+
+
+def test_a_rejected_order_may_be_planned_again_a_filled_one_never(tmp_path, monkeypatch):
+    monkeypatch.setenv(orders.KEY_ENV, "k")
+    monkeypatch.setenv(orders.SECRET_ENV, "s")
+    answers = iter([(400, b'{"code":-1021,"msg":"Timestamp for this request is outside of the recvWindow."}'),
+                    (200, json.dumps({"status": "FILLED", "orderId": 9, "executedQty": "0.005", "cummulativeQuoteQty": "300",
+                                      "fills": [{"commission": "0.000005", "commissionAsset": "BTC"}]}).encode())])
+    sent = []
+
+    def venue(method, url, headers):
+        sent.append(url)
+        return next(answers)
+
+    ex = orders.SpotTestnet(tmp_path / "j.jsonl", transport=venue)
+    o = an_order("BUY")
+    assert ex.execute([o])[0]["status"] == "rejected"
+    assert o.client_order_id not in ex.journal.ids()                   # the venue did not execute it: plannable again
+    assert ex.execute([o])[0]["status"] == "filled"
+    assert o.client_order_id in ex.journal.ids()
+    assert ex.execute([o])[0]["status"] == "duplicate" and len(sent) == 2
+
+
+def _venue_with(orders_by_cid, trades):
+    def venue(method, url, headers):
+        q = parse_qs(urlsplit(url).query)
+        path = urlsplit(url).path
+        if path == "/api/v3/order" and method == "GET":
+            cid = q["origClientOrderId"][0]
+            if cid not in orders_by_cid:
+                return 400, b'{"code":-2013,"msg":"Order does not exist."}'
+            return 200, json.dumps(orders_by_cid[cid]).encode()
+        if path == "/api/v3/myTrades":
+            return 200, json.dumps(trades.get(int(q["orderId"][0]), [])).encode()
+        raise AssertionError(f"unexpected {method} {path}")
+    return venue
+
+
+def test_an_order_with_no_answer_is_looked_up_by_its_id(tmp_path, monkeypatch):
+    monkeypatch.setenv(orders.KEY_ENV, "k")
+    monkeypatch.setenv(orders.SECRET_ENV, "s")
+    path = tmp_path / "j.jsonl"
+
+    def dropped(method, url, headers):
+        raise ConnectionError("the line dropped after the request left")
+
+    filled, lost = an_order("BUY"), an_order("SELL", ts=T0 + 300_000)
+    for o in (filled, lost):
+        with pytest.raises(orders.OutcomeUnknown):
+            orders.SpotTestnet(path, transport=dropped).execute([o])
+    j = orders.Journal(path)
+    assert {r["client_order_id"] for r in orders.unresolved(j)} == {filled.client_order_id, lost.client_order_id}
+    venue = _venue_with({filled.client_order_id: {"status": "FILLED", "orderId": 41, "executedQty": "0.005", "cummulativeQuoteQty": "300.5"}},
+                        {41: [{"commission": "0.000003", "commissionAsset": "BTC"}, {"commission": "0.000002", "commissionAsset": "BTC"}]})
+    ex = orders.SpotTestnet(path, transport=venue)
+    done = {r["client_order_id"]: r for r in orders.resolve_unknown(ex)}
+    assert done[filled.client_order_id]["status"] == "filled" and done[filled.client_order_id]["executed_qty"] == "0.005"
+    assert done[filled.client_order_id]["fees"] == {"BTC": "0.000005"}
+    assert done[lost.client_order_id]["status"] == "not_found" and "executed_qty" not in done[lost.client_order_id]
+    assert orders.unresolved(ex.journal) == []
+    assert orders.expected_holdings(ex.journal.rows(), "bk") == {"BTC": Decimal("0.004995")}   # the fill counts, its fee too
+    assert lost.client_order_id not in ex.journal.ids() and filled.client_order_id in ex.journal.ids()
+
+
+def test_a_lookup_that_cannot_settle_the_order_stops_the_plan(tmp_path, monkeypatch):
+    monkeypatch.setenv(orders.KEY_ENV, "k")
+    monkeypatch.setenv(orders.SECRET_ENV, "s")
+    path = tmp_path / "j.jsonl"
+    o = an_order("BUY")
+    with pytest.raises(orders.OutcomeUnknown):
+        orders.SpotTestnet(path, transport=lambda m, u, h: (502, b"Bad Gateway")).execute([o])
+    ex = orders.SpotTestnet(path, transport=lambda m, u, h: (503, b"busy"))
+    with pytest.raises(RuntimeError, match="HTTP 503"):
+        orders.resolve_unknown(ex)
+    working = _venue_with({o.client_order_id: {"status": "NEW", "orderId": 5, "executedQty": "0"}}, {})
+    with pytest.raises(RuntimeError, match="still new"):
+        orders.resolve_unknown(orders.SpotTestnet(path, transport=working))
+    assert len(orders.unresolved(orders.Journal(path))) == 1        # still open: nothing is planned on a guess
+    acct = orders.DryRun(tmp_path / "a.json", orders.Journal(path), 0.001)
+    with pytest.raises(orders.Refused, match="cannot look it up"):
+        orders.resolve_unknown(acct)
+
+
+def test_signing_uses_the_venue_clock(tmp_path, monkeypatch):
+    """The machine's clock is 6 s behind the venue: the signed timestamp is the venue's, inside a recvWindow of 5 s."""
+    monkeypatch.setenv(orders.KEY_ENV, "k")
+    monkeypatch.setenv(orders.SECRET_ENV, "s")
+    local = {"t": 1_800_000_000_000}
+    venue_now = lambda: local["t"] + 6_000
+    clock = orders.VenueClock(venue_now=venue_now, local=lambda: local["t"])
+    stamps = []
+
+    def venue(method, url, headers):
+        stamps.append(int(parse_qs(urlsplit(url).query)["timestamp"][0]))
+        return 200, json.dumps({"balances": []}).encode()
+
+    ex = orders.SpotTestnet(tmp_path / "j.jsonl", transport=venue, clock=clock)
+    ex.balances()
+    local["t"] += 3_600_000                                            # an hour on: measured again
+    ex.balances()
+    assert [s - venue_now() for s in stamps] == [-3_600_000, 0]
+    assert abs(stamps[-1] - venue_now()) < 1_000
+
+    def down():
+        raise OSError("no network")
+
+    c2 = orders.VenueClock(venue_now=down, local=lambda: 5)
+    assert c2() == 5                                                   # no venue time: the local clock, never a crash
+
+
+def test_a_dry_account_takes_in_a_fill_journaled_before_a_crash(tmp_path):
+    j = orders.Journal(tmp_path / "j.jsonl")
+    acct = orders.DryRun(tmp_path / "a.json", j, 0.001, funding={"USDT": 1000})
+    acct.execute([an_order("BUY", "0.005")])
+    real = orders.DryRun.save
+    try:
+        orders.DryRun.save = lambda self: (_ for _ in ()).throw(KeyboardInterrupt("crash after the journal row"))
+        with pytest.raises(KeyboardInterrupt):
+            acct.execute([an_order("BUY", "0.004", ts=T0 + 300_000)])
+    finally:
+        orders.DryRun.save = real
+    again = orders.DryRun(tmp_path / "a.json", orders.Journal(tmp_path / "j.jsonl"), 0.001)
+    assert again.balances()["BTC"] == Decimal("0.009") - Decimal("0.009") * Decimal("0.001")
+    assert again.balances()["USDT"] == Decimal(1000) - Decimal("540")
+    assert orders.DryRun(tmp_path / "a.json", orders.Journal(tmp_path / "j.jsonl"), 0.001).balances() == again.balances()   # once
+    assert orders.reconcile(orders.expected_holdings(j.rows(), "bk"), again.balances(), FILTERS, PRICES) == []

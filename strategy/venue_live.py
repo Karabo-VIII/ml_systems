@@ -12,6 +12,8 @@ The key should be a spot-trading key with withdrawals disabled and an IP
 whitelist; ``checks`` reports both. Every order is journaled before it is sent
 and again when the venue answers, so an order that was sent is never sent a
 second time, whatever became of it (the same rule as ``orders.SpotTestnet``).
+An order with no known outcome (no answer, an unreadable one, or a 5xx) stops
+the pass and is looked up by its client order id before the next plan.
 """
 
 from __future__ import annotations
@@ -93,37 +95,10 @@ class SpotLive:
         return bool(self._get("/sapi/v1/bnbBurn").get("spotBNBBurn"))
 
     def execute(self, orders_: list[orders.Order]) -> list[dict]:
-        seen = self.journal.ids()
-        out: list[dict] = []
-        for o in orders_:
-            if o.client_order_id in seen:
-                out.append({"client_order_id": o.client_order_id, "symbol": o.symbol, "side": o.side, "status": "duplicate"})
-                continue
-            self.journal.append(orders._order_row(o, self.name, self._clock(), "sent"))
-            seen.add(o.client_order_id)
-            row = orders._order_row(o, self.name, self._clock(), "unknown")
-            try:
-                status, body = self._signed("POST", "/api/v3/order", {
-                    "symbol": o.symbol, "side": o.side, "type": "MARKET", "quantity": orders._plain(o.quantity),
-                    "newClientOrderId": o.client_order_id, "newOrderRespType": "FULL"})
-            except Exception as exc:             # sent, no answer: the journal says so and the run stops
-                row.update(error=f"{type(exc).__name__}: {exc}")
-                self.journal.append(row)
-                raise
-            if status == 200:
-                try:
-                    ans = json.loads(body)
-                    fees: dict[str, Decimal] = {}
-                    for fill in ans.get("fills") or []:
-                        fees[fill["commissionAsset"]] = fees.get(fill["commissionAsset"], Decimal(0)) + Decimal(fill["commission"])
-                    row.update(status=str(ans.get("status", "unknown")).lower(), order_id=ans.get("orderId"),
-                               executed_qty=orders._plain(Decimal(ans.get("executedQty", "0"))),
-                               quote_qty=orders._plain(Decimal(ans.get("cummulativeQuoteQty", "0"))),
-                               fees={a: orders._plain(q) for a, q in fees.items()})
-                except (ValueError, KeyError, AttributeError, ArithmeticError) as exc:
-                    row.update(error=f"unreadable answer, {type(exc).__name__}: {body[:300].decode('utf-8', 'replace')}")
-            else:
-                row.update(status="rejected", http_status=status, error=body[:300].decode("utf-8", "replace"))
-            self.journal.append(row)
-            out.append(row)
-        return out
+        return orders.send_orders(self, orders_, lambda o: self._signed("POST", "/api/v3/order", {
+            "symbol": o.symbol, "side": o.side, "type": "MARKET", "quantity": orders._plain(o.quantity),
+            "newClientOrderId": o.client_order_id, "newOrderRespType": "FULL"}))
+
+    def lookup(self, row: dict) -> dict:
+        """What the venue did with an order whose answer never arrived (see ``orders.lookup_order``)."""
+        return orders.lookup_order(self._signed, row)

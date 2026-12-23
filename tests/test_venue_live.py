@@ -90,7 +90,7 @@ def test_a_send_without_an_answer_is_journaled_and_stops(tmp_path, armed):
 
     ex = venue_live.SpotLive(tmp_path / "j.jsonl", BOOK, True, transport=broken)
     o = orders.Order("BTCUSDT", "SELL", Decimal("0.01"), 60000.0, 600.0, "mls-S-y", "t", "BTC", "USDT", BOOK, 1)
-    with pytest.raises(TimeoutError):
+    with pytest.raises(orders.OutcomeUnknown, match="no answer"):
         ex.execute([o])
     assert [r["status"] for r in ex.journal.rows()] == ["sent", "unknown"]
     assert ex.execute([o])[0]["status"] == "duplicate"
@@ -106,3 +106,28 @@ def test_only_this_module_can_send_to_the_production_host():
         if "api.binance.com" in text and re.search(r"X-MBX-APIKEY|/api/v3/order|signature", text):
             hits.append(p.name)
     assert hits == ["venue_live.py"]
+
+
+def test_a_5xx_is_not_a_rejection_and_the_order_is_looked_up(tmp_path, armed):
+    """Binance: a 5xx means the outcome is unknown and the order may have executed. It is journaled as unknown, the
+    pass stops, and the next pass asks the venue by client order id before planning."""
+    o = orders.Order("BTCUSDT", "BUY", Decimal("0.01"), 60000.0, 600.0, "mls-B-z", "t", "BTC", "USDT", BOOK, 1)
+    ex = venue_live.SpotLive(tmp_path / "j.jsonl", BOOK, True, transport=lambda m, u, h: (503, b'{"code":-1007}'))
+    with pytest.raises(orders.OutcomeUnknown):
+        ex.execute([o, o])
+    assert [r["status"] for r in ex.journal.rows()] == ["sent", "unknown"]
+
+    def venue(method, url, headers):
+        assert urlsplit(url).netloc == "api.binance.com"
+        path = urlsplit(url).path
+        if path == "/api/v3/order" and method == "GET":
+            assert parse_qs(urlsplit(url).query)["origClientOrderId"] == ["mls-B-z"]
+            return 200, json.dumps({"status": "FILLED", "orderId": 3, "executedQty": "0.01", "cummulativeQuoteQty": "601"}).encode()
+        if path == "/api/v3/myTrades":
+            return 200, json.dumps([{"commission": "0.00001", "commissionAsset": "BTC"}]).encode()
+        raise AssertionError(path)
+
+    ex = venue_live.SpotLive(tmp_path / "j.jsonl", BOOK, True, transport=venue)
+    (row,) = orders.resolve_unknown(ex, BOOK)
+    assert row["status"] == "filled" and row["executed_qty"] == "0.01" and row["fees"] == {"BTC": "0.00001"}
+    assert ex.execute([o])[0]["status"] == "duplicate"                 # executed: never sent again
