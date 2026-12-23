@@ -910,13 +910,25 @@ def design_pass(design: dict, executor: str, capital: float, out: str = OUT, yea
     return 1
 
 
-def task_xml(description: str, python: str, args: list[str], root: str, start_utc: str, every: str, logon: bool) -> str:
+def task_user() -> str:
+    """The account the scheduled tasks belong to, as DOMAIN\\name."""
+    import getpass
+    name = os.environ.get("USERNAME") or getpass.getuser()
+    dom = os.environ.get("USERDOMAIN")
+    return f"{dom}\\{name}" if dom else name
+
+
+def task_xml(description: str, python: str, args: list[str], root: str, start_utc: str, every: str, logon: bool,
+             user: str) -> str:
     """A Windows Task Scheduler definition: run ``python args`` in ``root`` every ``every`` (ISO 8601 duration) from
-    ``start_utc``, and at logon; a start missed while the machine was off or asleep runs as soon as it can; never two
-    at once; it may wake the machine; it runs on battery; only while the user is logged on (no password stored)."""
+    ``start_utc``, and at ``user``'s logon; a start missed while the machine was off or asleep runs as soon as it can;
+    never two at once; it may wake the machine; it runs on battery; only while the user is logged on (no password
+    stored). The logon trigger names the user: one without a user means any user's logon, which only an administrator
+    may register ("Access is denied")."""
     from xml.sax.saxutils import escape
     argline = " ".join(f'"{x}"' if " " in x else x for x in args)
-    logon_xml = "\n    <LogonTrigger><Enabled>true</Enabled></LogonTrigger>" if logon else ""
+    u = escape(user)
+    logon_xml = f"\n    <LogonTrigger><Enabled>true</Enabled><UserId>{u}</UserId></LogonTrigger>" if logon else ""
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>{escape(description)}</Description></RegistrationInfo>
@@ -927,7 +939,7 @@ def task_xml(description: str, python: str, args: list[str], root: str, start_ut
       <Enabled>true</Enabled>
     </TimeTrigger>{logon_xml}
   </Triggers>
-  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Principals><Principal id="Author"><UserId>{u}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
@@ -955,10 +967,12 @@ def task_xml(description: str, python: str, args: list[str], root: str, start_ut
 """
 
 
-def schedule_tasks(design: dict, executor: str, capital: float, out: str = OUT, python: str | None = None) -> list[tuple[str, str]]:
+def schedule_tasks(design: dict, executor: str, capital: float, out: str = OUT, python: str | None = None,
+                   user: str | None = None) -> list[tuple[str, str]]:
     """The two scheduled tasks of a traded design: (task name, definition). The pass runs 30 s after each bar close
     and at logon; the health check runs every hour and says on this machine what is wrong."""
     root = str(repo_root())
+    user = user or task_user()
     exe = python or str(Path(sys.executable).with_name("pythonw.exe"))
     cad = groups_cadence(design)
     width_h = feed.WIDTH_MS[cad] // 3_600_000
@@ -970,9 +984,9 @@ def schedule_tasks(design: dict, executor: str, capital: float, out: str = OUT, 
     hname = f"mlsys\\{design['id']} {executor} health"
     hcheck = ["-m", "strategy.group_live", "health", *common, "--log", str(logs / "health.log")]
     return [(tname, task_xml(f"mlsys: one {executor} pass of design {design['id']} after each {cad[5:]} close (strategy/group_live.py)",
-                             exe, trade, root, "2026-01-01T00:00:30Z", f"PT{width_h}H", True)),
+                             exe, trade, root, "2026-01-01T00:00:30Z", f"PT{width_h}H", True, user)),
             (hname, task_xml(f"mlsys: health of design {design['id']}: a Windows notification when its passes stop or fail",
-                             exe, hcheck, root, "2026-01-01T00:20:00Z", "PT1H", False))]
+                             exe, hcheck, root, "2026-01-01T00:20:00Z", "PT1H", False, user))]
 
 
 def _log_to(path: str | None) -> None:

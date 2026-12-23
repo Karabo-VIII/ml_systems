@@ -8,6 +8,8 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import subprocess
+import sys
 from decimal import Decimal
 
 import numpy as np
@@ -601,14 +603,15 @@ def test_a_crash_in_the_year_end_sale_ends_like_no_crash(book, tmp_path, monkeyp
 def test_the_scheduled_tasks_run_each_bar_never_twice_and_catch_up():
     import xml.etree.ElementTree as ET
     design = group_live.load_design("config/design_d1.yaml")
-    tasks = group_live.schedule_tasks(design, "dry", 10_000.0, "runs/prod", python=r"C:\py\pythonw.exe")
+    tasks = group_live.schedule_tasks(design, "dry", 10_000.0, "runs/prod", python=r"C:\py\pythonw.exe", user="PC\\me")
     ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
     (pname, pxml), (hname, hxml) = tasks
     assert pname == "mlsys\\d1 dry pass" and hname == "mlsys\\d1 dry health"
     p = ET.fromstring(pxml.split("\n", 1)[1])
     assert p.find(".//t:Repetition/t:Interval", ns).text == "PT8H"
     assert p.find(".//t:TimeTrigger/t:StartBoundary", ns).text.endswith("T00:00:30Z")
-    assert p.find(".//t:LogonTrigger", ns) is not None
+    assert p.find(".//t:LogonTrigger/t:UserId", ns).text == "PC\\me"           # any user's logon needs an administrator
+    assert p.find(".//t:Principal/t:UserId", ns).text == "PC\\me"
     s = {e.tag.split("}")[1]: e.text for e in p.find("t:Settings", ns)}
     assert s["MultipleInstancesPolicy"] == "IgnoreNew" and s["StartWhenAvailable"] == "true" and s["WakeToRun"] == "true"
     assert s["DisallowStartIfOnBatteries"] == "false"
@@ -616,6 +619,30 @@ def test_the_scheduled_tasks_run_each_bar_never_twice_and_catch_up():
     assert "trade" in args and "--executor dry" in args and "--capital 10000" in args and "--log" in args and "--year" not in args
     h = ET.fromstring(hxml.split("\n", 1)[1])
     assert h.find(".//t:Repetition/t:Interval", ns).text == "PT1H" and "health" in h.find(".//t:Arguments", ns).text
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows Task Scheduler")
+def test_windows_accepts_the_scheduled_tasks_without_an_administrator(tmp_path):
+    """Register both definitions, as this (non-elevated) user, under throwaway names, then delete them: a definition
+    Windows refuses only shows up at registration."""
+    import uuid
+    design = group_live.load_design("config/design_d1.yaml")
+    tag = uuid.uuid4().hex[:8]
+    made = []
+    try:
+        for i, (name, xml) in enumerate(group_live.schedule_tasks(design, "dry", 10_000.0, "runs/prod")):
+            f = tmp_path / f"t{i}.xml"
+            f.write_text(xml.replace("<Enabled>true</Enabled>\n    <Hidden>", "<Enabled>false</Enabled>\n    <Hidden>"),
+                         encoding="utf-16")                         # registered disabled: it must never fire
+            tn = f"mlsys\\pytest {tag} {i}"
+            r = subprocess.run(["schtasks", "/create", "/tn", tn, "/xml", str(f), "/f"], capture_output=True, text=True)
+            assert r.returncode == 0, (name, r.stdout, r.stderr)
+            made.append(tn)
+            q = subprocess.run(["schtasks", "/query", "/tn", tn, "/fo", "list"], capture_output=True, text=True)
+            assert "Disabled" in q.stdout
+    finally:
+        for tn in made:
+            subprocess.run(["schtasks", "/delete", "/tn", tn, "/f"], capture_output=True, text=True)
 
 
 def test_a_sold_out_coin_left_at_minus_1e_17_does_not_stop_the_book(book, tmp_path, monkeypatch):
